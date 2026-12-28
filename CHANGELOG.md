@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0
+## 1.0.0
 
 - First release.
 - Records player movement, builds, destroyed pieces and chest use on the server. Works on crossplay servers, and players install nothing.

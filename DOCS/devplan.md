@@ -479,6 +479,7 @@ The riskiest part: can the server see who destroyed what?
 - **2026-12-28, owner's test on test1:** a real player putting 118 items into their own chest and taking them out was recorded with the right items and amounts. Taking from someone else's chest is not yet tested with real players.
 - **2026-12-28, incident grouping in the real client, main menu, sample data:** 230 events became 10 rows. Opening, closing, picking an event on the map and turning Group off all worked, 6 of 6 click checks.
 - **2026-12-28, crossplay server:** test1 runs with `-crossplay`, so the owner's tests there prove recording and queries on a crossplay server. Both recorded players have Steam IDs, so a console or Xbox-app player is still untested.
+- **2026-12-28, release decision:** the owner chose to release 1.0.0 without the staged two-player raid, chest theft and non-admin tests. Those items stay unticked.
 - **Unit tests:** 36 of 36 pass.
 
 ## 10. Open tuning points
