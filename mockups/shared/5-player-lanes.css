@@ -1,0 +1,22 @@
+/* PC only: everything on one screen. Events left, map in the middle, details right, one lane of time per player below. */
+.game{--bg:#171b20;--panel:#1e2329;--raise:#2c343d;--hover:#36404b;--field:#12161a;--line:#3d4752;--text:#e8ebee;--mute:#aab4bf;--accent:#e0ae4f;--ink:#1b1608;--danger:#ff8a80}
+.game.pc{font-size:15px}.game.pc small,.pc .row time{font-size:14px}.game.pc h1{font-size:20px}.game.pc h2{font-size:17px}
+.game.pc .btn{min-height:32px;padding:0 12px}.game.pc .btn.sq{width:32px;font-size:18px}.game.pc .btn.big{min-height:44px;font-size:16px}
+.pc .check{min-height:30px;padding:2px 6px;gap:9px}.pc .check i{width:18px;height:18px}.pc .check[aria-checked=true] i::after{left:4px;top:0;width:4px;height:9px}
+.pc .row{min-height:44px;padding:6px 12px;gap:10px}.pc .row.sub{min-height:32px;padding:4px 12px}.pc .row b{font-weight:400}
+.pc .mark{margin-top:1px}.pc .visit{padding:8px 12px}
+.pc .sc-bar{width:12px;margin:0 2px 0 4px}.pc .sc-bar button{display:none}.pc .sc-thumb{left:2px;right:2px}
+.desktop.pc .window{inset:40px 140px}
+.window{display:grid;grid-template:48px minmax(0,1fr) 44px 236px / 350px minmax(0,1fr) 390px;gap:0 10px;padding:0 14px 12px}
+.top,.ctl{grid-column:1/-1;display:flex;align-items:center;gap:6px}.top h1{margin-right:14px}.top .end{margin-left:auto}
+.col{background:var(--panel);display:flex;flex-direction:column;min-height:0;min-width:0}.col .sc{flex:1;padding-bottom:4px}
+.head{padding:10px 12px;display:flex;flex-direction:column;gap:6px}.head .title{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.kinds{display:flex}.kinds .check{width:auto}
+.two{display:flex;gap:6px}.two>*{flex:1}
+.mapwrap{position:relative;min-width:0}.mapwrap .map{position:absolute;inset:0}
+.ctl strong{font-size:20px;min-width:96px;text-align:center}.ctl .end{margin-left:auto;color:var(--mute);display:flex;gap:6px;align-items:center}
+.lanes{grid-column:1/-1;display:grid;grid-template-columns:350px minmax(0,1fr);background:var(--field)}
+.names{padding-top:26px}.names>div,.names p{height:35px;display:flex;align-items:center;padding-right:10px}.names .grow{min-width:0}.names .check span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.names p{padding-left:33px;color:var(--mute)}
+.lanes canvas{width:100%;height:236px;display:block;touch-action:none;cursor:pointer}
+.tip{position:absolute;z-index:15;max-width:330px;padding:8px 11px;background:var(--field);border:1px solid var(--line);pointer-events:none;font-size:14px}.tip b{display:block}
+.pinfo{padding:9px 12px;border-top:1px solid var(--line);display:flex;gap:10px}

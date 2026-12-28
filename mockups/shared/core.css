@@ -1,0 +1,63 @@
+/* Only what Unity's IMGUI can draw too: flat fills, thin borders, small corners, plain text. */
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:#3b4147;font:15px/1.4 Arial,sans-serif;overflow:hidden}
+.harness{display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center;padding:8px 14px;background:#f1f2f3;color:#1d2125}
+.harness a{color:#1d2125;padding:4px 8px;text-decoration:none;border-radius:4px}.harness a:hover{background:#dcdfe2}
+.harness a[aria-current]{background:#1d2125;color:#fff}.harness .opts{margin-left:auto;display:flex;gap:18px}
+.harness select{font:inherit}
+.area{flex:1;min-height:0;display:grid;place-items:center;overflow:hidden}
+.fitbox{position:relative}
+.game{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;background:#20302f;font:17px/1.35 var(--font,Arial,sans-serif);color:var(--text);user-select:none}
+.window{position:absolute;inset:0;background:var(--bg)}
+.desktop .window{inset:26px;border:1px solid var(--line)}
+.game button{font:inherit;color:inherit;cursor:pointer;text-align:left}
+.game :focus-visible{outline:3px solid #fff;outline-offset:-3px}
+.game h1,.game h2,.game h3,.game p{margin:0}.game h1{font-size:23px}.game h2{font-size:21px}.game h3{font-size:17px}
+.game small{font-size:15px;color:var(--mute);display:block}
+.game .btn{min-height:46px;padding:0 16px;background:var(--raise);border:1px solid var(--line);border-radius:var(--r,4px);text-align:center;white-space:nowrap}
+.game .btn:hover{background:var(--hover)}.game .btn:active{background:var(--line)}
+.game .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:700}
+.game .btn.primary:hover{filter:brightness(1.1)}
+.game .btn.on{border-color:var(--accent);box-shadow:inset 0 -3px var(--accent)}
+.game .btn.sq{width:46px;padding:0;font-size:24px;line-height:1}
+.game .btn.big{min-height:60px;font-size:19px}
+.grow{flex:1;min-width:0}.bad{color:var(--danger)}
+.dot{width:16px;height:16px;flex:none;margin-top:3px;border-radius:3px;display:inline-block}
+.map{position:relative;overflow:hidden;background:#1c2a37}.map canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;touch-action:none}
+.zoom{display:flex;flex-direction:column;gap:6px;position:absolute;z-index:2}
+.game .zoom .btn{width:56px;height:52px;padding:0;font-size:28px;line-height:1}.game .zoom .btn:last-child{font-size:16px}
+.check{display:flex;align-items:center;gap:12px;min-height:46px;width:100%;padding:4px 10px;background:none;border:0;border-radius:4px}
+.check:hover{background:var(--hover)}
+.check i{width:24px;height:24px;flex:none;border:2px solid var(--mute);border-radius:3px;position:relative}
+.check[aria-checked=true] i{background:var(--c);border-color:var(--c)}
+.check[aria-checked=true] i::after{content:"";position:absolute;left:6px;top:1px;width:6px;height:12px;border:solid #14181c;border-width:0 3px 3px 0;transform:rotate(45deg)}
+.check[aria-checked=false] span{color:var(--mute)}
+.mark{width:16px;height:16px;flex:none;margin-top:3px;position:relative;display:inline-block}
+.mark.square{background:#63c98b;transform:scale(.8)}
+.mark.diamond{background:#f4f6f8;transform:rotate(45deg) scale(.8)}.mark.diamond.bad{background:#f0625a;border:3px solid #f4f6f8}
+.mark.cross::before,.mark.cross::after{content:"";position:absolute;left:-1px;top:6px;width:18px;height:4px;background:#f0625a;transform:rotate(45deg)}.mark.cross::after{transform:rotate(-45deg)}
+.row{display:flex;gap:12px;width:100%;padding:10px 12px;min-height:60px;background:none;border:0;border-top:1px solid var(--line);align-items:flex-start}
+.row:hover{background:var(--hover)}.row.on{background:var(--raise)}.row b{display:block;font-weight:700}
+.row.sub{min-height:48px;padding:7px 12px}.row.sub b{font-weight:400}
+.row time{color:var(--mute);font-size:15px;white-space:nowrap}.row.future .grow,.row.future .mark{opacity:.55}
+.visit{display:flex;gap:12px;padding:12px;border-top:1px solid var(--line)}.visit span{display:block}
+.empty{padding:16px 12px;color:var(--mute)}.empty+.btn{margin-left:12px}.note{padding:10px 12px;color:var(--danger)}
+.radius{display:flex;align-items:center;gap:8px}.radius b{min-width:56px;text-align:center}
+.sc{display:flex;min-height:0}.sc-body{flex:1;min-width:0;overflow-y:auto;scrollbar-width:none}.sc-body::-webkit-scrollbar{display:none}
+.sc-bar{width:44px;margin-left:6px;display:none;flex-direction:column;gap:4px}.sc.has .sc-bar{display:flex}
+.sc-bar button{height:44px;flex:none;border:1px solid var(--line);background:var(--raise);border-radius:4px;padding:0;display:grid;place-items:center}
+.sc-bar button:hover{background:var(--hover)}
+.sc-bar i{border:9px solid transparent}.sc-bar .up{border-bottom-color:var(--text);margin-top:-9px}.sc-bar .down{border-top-color:var(--text);margin-bottom:-9px}
+.sc-track{flex:1;position:relative;background:var(--field);touch-action:none;cursor:pointer}.sc-thumb{position:absolute;left:4px;right:4px;background:var(--mute);border-radius:4px}
+.tl{display:flex;gap:14px;align-items:center}.tl-ctl{display:flex;gap:6px}.tl-main{flex:1;min-width:0}
+.game .tl-ctl .btn{padding:0 12px}.game .tl-ctl .btn:first-child{min-width:74px}
+.tl canvas{display:block;width:100%;height:50px;touch-action:none;cursor:pointer}
+.tl-lab{display:flex;justify-content:space-between;font-size:15px;color:var(--mute);padding:0 10px}.tl-lab b{color:var(--text);font-size:17px}
+.overlay{position:absolute;inset:0;background:rgba(0,0,0,.62);display:grid;place-items:center;z-index:20}
+.sheet{width:1010px;padding:22px 26px;background:var(--panel);border:1px solid var(--line);border-radius:6px}
+.sheet header,.sheet footer{display:flex;justify-content:space-between;align-items:center}.sheet h3{margin:20px 0 6px}.sheet footer{margin-top:18px;justify-content:flex-end;gap:10px}
+.quick{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
+.pick-row{display:flex;gap:8px;align-items:center;margin-top:10px}.pick-row>b{width:56px}.pick-row output{flex:1;text-align:center;font-size:17px}.pick-row strong{font-size:25px;margin-left:10px}
+.toast{position:absolute;left:50%;top:70px;transform:translateX(-50%);background:#f4f6f8;color:#14181c;padding:12px 20px;border-radius:4px;z-index:30;font-weight:700}
+.closed{position:absolute;inset:0;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;color:#fff}

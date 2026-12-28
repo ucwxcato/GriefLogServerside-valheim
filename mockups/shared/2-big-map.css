@@ -1,0 +1,11 @@
+/* The map is the window. Everything else floats on it, on solid panels. */
+.game{--bg:#1c2a37;--panel:#22302e;--raise:#31433f;--hover:#3d534e;--field:#16211f;--line:#4d655f;--text:#f0f4f1;--mute:#b0c2bb;--accent:#8fd6c0;--ink:#0f2019;--danger:#ff9b8c}
+.window .map{position:absolute;inset:0}
+.bar{position:absolute;z-index:4;left:12px;right:12px;top:12px;display:flex;gap:8px;pointer-events:none}.bar>*{pointer-events:auto}.bar .end{margin-left:auto}
+.zoom{left:12px;top:74px}
+.hint{position:absolute;z-index:3;left:150px;bottom:122px;padding:11px 16px;background:var(--panel);border-radius:4px;max-width:640px}
+.drawer{position:absolute;z-index:4;right:12px;top:70px;bottom:112px;width:440px;background:var(--panel);border:1px solid var(--line);display:flex;flex-direction:column}
+.dh{padding:12px;display:flex;flex-direction:column;gap:8px}.dh .t{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}.drawer .sc{flex:1;padding:0 8px 8px 0}
+.two{display:flex;gap:8px}.two>*{flex:1}
+.bottom{position:absolute;z-index:4;left:12px;right:12px;bottom:12px;padding:8px 12px;background:var(--panel);border:1px solid var(--line)}
+.pl{display:flex;align-items:center;border-top:1px solid var(--line);padding:4px 8px 4px 0}

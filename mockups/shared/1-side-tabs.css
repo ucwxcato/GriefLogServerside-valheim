@@ -1,0 +1,15 @@
+/* The current window's colors, with one side panel in place of two. */
+.game{--bg:#171b20;--panel:#1e2329;--raise:#2c343d;--hover:#36404b;--field:#12161a;--line:#3d4752;--text:#e8ebee;--mute:#aab4bf;--accent:#e0ae4f;--ink:#1b1608;--danger:#ff8a80}
+.window{display:grid;grid-template:62px minmax(0,1fr) 92px / minmax(0,1fr) 456px;gap:0 12px;padding:0 14px}
+.top{grid-column:1/-1;display:flex;align-items:center;gap:10px}.top h1{margin-right:14px}.top .end{margin-left:auto}
+.mapwrap{position:relative}.mapwrap .map{position:absolute;inset:0}.zoom{right:10px;top:10px}
+.side{background:var(--panel);display:flex;flex-direction:column;min-height:0}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--line)}
+.tabs button{min-height:52px;text-align:center;background:none;border:0;border-bottom:3px solid transparent;color:var(--mute)}
+.tabs button:hover{background:var(--hover)}.tabs [aria-selected=true]{color:var(--text);font-weight:700;border-color:var(--accent)}
+.head{padding:8px 10px;display:flex;flex-direction:column;gap:6px}.head:empty{display:none}.pair{display:flex;gap:8px}.pair>*{flex:1}
+.head p{padding:4px 2px}.side .sc{flex:1;padding:0 8px 8px 0}
+.pl{display:flex;align-items:center;border-top:1px solid var(--line);padding:4px 8px 4px 0}
+.bottom{grid-column:1/-1}
+.pop{position:absolute;z-index:3;width:286px;background:var(--panel);border:1px solid var(--accent);border-radius:4px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.spot{position:absolute;z-index:3;width:14px;height:14px;margin:-7px;border:3px solid #fff;outline:2px solid #14181c;border-radius:50%;pointer-events:none}

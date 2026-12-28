@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grief Log window, mockups</title>
+<style>
+body{margin:0;background:#f1f2f3;color:#1d2125;font:17px/1.5 Arial,sans-serif}
+main{max-width:1120px;margin:0 auto;padding:36px 24px 60px}
+h1{font-size:32px;margin:0 0 8px}h2{font-size:24px;margin:0 0 6px}p{margin:0 0 10px;max-width:70ch}
+section{display:grid;grid-template-columns:minmax(0,560px) minmax(0,1fr);gap:28px;padding:28px 0;border-top:1px solid #c5cace}
+section:first-of-type{margin-top:24px}
+img{width:100%;height:auto;display:block;border:1px solid #9aa1a8}
+a{color:#0b4f8a}a.go{display:inline-block;padding:10px 18px;background:#1d2125;color:#fff;text-decoration:none;border-radius:4px}a.go:hover{background:#3b4147}
+dt{font-weight:700}dd{margin:0 0 8px}
+@media(max-width:800px){section{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<h1>Grief Log window, mockups</h1>
+<p>1 and 4 work with left click only, and you can switch between Steam Deck and desktop size at the top. 5 is for PC only. The players and events are made up.</p>
+<section><a href="grieflog.html"><img src="shots/grieflog.png" alt="The question that opens first: which view do you want?"></a><div><h2>Combined window</h2><p>Typing <code>grieflog</code> first asks which view you want: side tabs, guided or player lanes. Buttons at the top switch between them, and your time and open event come along.</p><p>Player lanes is only offered on PC.</p><a class="go" href="grieflog.html">Try the combined window</a></div></section>
+<section><a href="1-side-tabs.html"><img src="shots/1-side-tabs.png" alt="Side tabs mockup"></a><div><h2>1. Side tabs</h2><p>Closest to today's window, with one side panel in place of two.</p><dl><dt>In place of right-click</dt><dd>Click the map and a small menu opens on that spot.</dd><dt>Weak side</dt><dd>One extra click each time you check a place.</dd></dl><a class="go" href="1-side-tabs.html">Try side tabs</a></div></section>
+<section><a href="4-guided.html"><img src="shots/4-guided.png" alt="Guided mockup"></a><div><h2>4. Guided</h2><p>Asks when, what and who, then shows the answer. Easiest for a new admin.</p><dl><dt>In place of right-click</dt><dd>Choose "Check a place", then click the map.</dd><dt>Weak side</dt><dd>Slower for admins who use it every day.</dd></dl><a class="go" href="4-guided.html">Try guided</a></div></section>
+<section><a href="5-player-lanes.html"><img src="shots/5-player-lanes.png" alt="Player lanes mockup"></a><div><h2>5. Player lanes, PC only</h2><p>Events, map, details and one lane of time per player, all on one screen.</p><dl><dt>Mouse</dt><dd>Right-click the map to see who was there. Scroll to zoom the map or the lanes. Hover for details.</dd><dt>Weak side</dt><dd>With many players, the lanes would need to scroll.</dd></dl><a class="go" href="5-player-lanes.html">Try player lanes</a></div></section>
+</main>
+</body>
+</html>

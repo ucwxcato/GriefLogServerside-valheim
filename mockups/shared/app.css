@@ -1,0 +1,17 @@
+/* The combined window: views 1, 4 and 5 share one set of colors. */
+.game.app{--bg:#171b20;--panel:#1e2329;--raise:#2c343d;--hover:#36404b;--field:#12161a;--line:#3d4752;--text:#e8ebee;--mute:#aab4bf;--accent:#e0ae4f;--ink:#1b1608;--danger:#ff8a80;--r:4px}
+.game .views{display:inline-flex;margin-right:10px}
+.game .views .btn{border-radius:0;margin-left:-1px;padding:0 13px}
+.app .crumbs h1{display:none}
+.chooser{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:0 60px;background:rgba(23,27,32,.97)}
+.chooser header{display:flex;justify-content:space-between;align-items:center;margin-bottom:22px}.game .chooser h2{font-size:32px}
+.choices{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.game .choice{display:flex;flex-direction:column;padding:18px;background:var(--panel);border:2px solid var(--line);border-radius:4px}
+.game .choice:hover{border-color:var(--accent);background:var(--raise)}
+.choice b{font-size:24px;margin:16px 0 4px}.choice span{color:var(--mute);min-height:70px}
+.chooser>p{margin-top:20px!important;color:var(--mute)}
+.pic{height:170px;background:var(--field);display:grid;gap:6px;padding:8px}.pic i{background:var(--line);display:block}.pic .m{background:#46604a}.pic .a{background:var(--accent)}
+.p1{grid-template:1fr 22px/1fr 36%}.p1 .w{grid-column:1/-1}
+.p4{grid-template:30px 1fr 1fr/1fr 1fr}.p4 .w{width:60%;grid-column:1/-1}
+.p5{grid-template:72px repeat(4,1fr)/1fr 34%}.p5 .w{grid-column:1/-1}.p5 .l1{margin:0 20% 0 30%;background:#4fc3f7}.p5 .l2{margin:0 45% 0 8%;background:#ffb74d}.p5 .l3{margin:0 10% 0 40%;background:#ba9bff}.p5 .l4{margin:0 5% 0 20%;background:#f48fb1}
+.console{position:absolute;left:0;right:0;top:0;padding:10px 16px;background:#000;font-size:18px;z-index:2}
