@@ -384,31 +384,86 @@ namespace GriefLogServerside.Client
                 return;
             }
 
-            // Events are in time order, so the visible window is one block.
-            int first = FirstAt(_data.Start), end = FirstAt(_data.End + 1), count = end - first;
-            GUI.Label(new Rect(x, y, w, Theme.S(28)), count.ToString("N0", CultureInfo.InvariantCulture), Theme.SmallRight);
-            y += Theme.S(32);
-            if (count == 0)
+            var group = new Rect(r.xMax - Theme.S(100), y, Theme.S(94), Theme.S(28));
+            bool grouped = Theme.Check(group, _data.Grouped, "Group", Theme.Muted);
+            if (group.Contains(Event.current.mousePosition)) _hint = "Shows a burst of building or destruction by one player in one place as a single row.";
+            if (grouped != _data.Grouped)
             {
-                GUI.Label(new Rect(x, y, w, Theme.S(28)), "No events match", Theme.Small);
-                return;
+                _data.Grouped = grouped;
+                _data.RowsChanged();
+                _eventScroll = Vector2.zero;
             }
 
             float item = Theme.S(48);
-            var view = new Rect(r.x + Theme.S(6), y, r.width - Theme.S(12), r.yMax - y - Theme.S(6));
-            var content = new Rect(0, 0, view.width, count * item);
+            float top = y + Theme.S(32);
+            var view = new Rect(r.x + Theme.S(6), top, r.width - Theme.S(12), r.yMax - top - Theme.S(6));
             if (_data.Selected != _scrollTo)
             {
                 _scrollTo = _data.Selected;
-                int at = _scrollTo == null ? -1 : _data.Events.IndexOf(_scrollTo) - first;
-                if (at >= 0 && at < count && (at * item < _eventScroll.y || (at + 1) * item > _eventScroll.y + view.height))
-                    _eventScroll.y = at * item - view.height / 2;
+                int at = _scrollTo == null ? -1 : _data.Reveal(_scrollTo);
+                if (at >= 0 && (at * item < _eventScroll.y || (at + 1) * item > _eventScroll.y + view.height)) _eventScroll.y = at * item - view.height / 2;
             }
+            List<EventRow> rows = _data.Rows;
+            if (rows.Count == 0)
+            {
+                GUI.Label(new Rect(x, top, w, Theme.S(28)), "No events match", Theme.Small);
+                return;
+            }
+            GUI.Label(new Rect(x, y, group.x - x - Theme.S(6), Theme.S(28)), rows.Count.ToString("N0", CultureInfo.InvariantCulture), Theme.SmallRight);
+
+            var content = new Rect(0, 0, view.width, rows.Count * item);
             _eventScroll = BeginScroll(view, _eventScroll, content);
             float inner = view.width - (content.height > view.height ? Theme.S(10) : 0);
-            int from = Mathf.Max(0, (int)(_eventScroll.y / item)), to = Mathf.Min(count, from + (int)(view.height / item) + 2);
-            for (int i = from; i < to; i++) DrawEvent(new Rect(0, i * item, inner, item), _data.Events[first + i]);
+            int from = Mathf.Max(0, (int)(_eventScroll.y / item)), to = Mathf.Min(rows.Count, from + (int)(view.height / item) + 2);
+            for (int i = from; i < to; i++)
+            {
+                EventRow row = rows[i];
+                float indent = row.Child ? Theme.S(18) : 0;
+                var line = new Rect(indent, i * item, inner - indent, item);
+                if (row.Incident != null) DrawIncident(line, row.Incident); else DrawEvent(line, row.Event);
+            }
             GUI.EndScrollView();
+        }
+
+        private void DrawIncident(Rect r, Incident g)
+        {
+            bool destroyed = g.Type == RecordType.Destroy, open = _data.IsOpen(g), hover = r.Contains(Event.current.mousePosition);
+            if (open || hover) Theme.Box(r, Theme.Hover);
+            float pad = Theme.S(10), clock = Theme.S(62);
+            GUI.color = g.First > _data.Playhead ? new Color(1, 1, 1, 0.45f) : Color.white;
+            // A second marker behind the first shows that this row holds more.
+            Marker(new Rect(r.x + pad, r.y + Theme.S(9), Theme.S(12), Theme.S(12)), destroyed);
+            Marker(new Rect(r.x + pad, r.y + Theme.S(25), Theme.S(12), Theme.S(12)), destroyed);
+            float tx = r.x + pad + Theme.S(22), tw = r.xMax - pad - tx;
+            string who = g.Player != 0 ? _data.Name(g.Player) : "Culprit unclear";
+            GUI.Label(new Rect(tx, r.y + Theme.S(5), tw - clock, Theme.S(20)), Theme.Fit(who, Theme.Heading, tw - clock), Theme.Heading);
+            GUI.Label(new Rect(r.xMax - pad - clock, r.y + Theme.S(5), clock, Theme.S(20)), TimeRange.Clock(g.First), Theme.SmallRight);
+            string note = destroyed && g.Player != 0 ? g.Confidence.ToString().ToLowerInvariant() : "";
+            float noteW = note.Length > 0 ? Theme.Small.CalcSize(new GUIContent(note)).x + Theme.S(8) : 0;
+            string what = (destroyed ? "Destroyed " : "Built ") + g.Describe(_data.Name);
+            bool alarm = destroyed && !g.Own;
+            GUI.Label(new Rect(tx, r.y + Theme.S(24), tw - noteW, Theme.S(18)), Theme.Fit(what, Theme.Small, tw - noteW), alarm ? Theme.Bad : Theme.Small);
+            GUI.Label(new Rect(r.xMax - pad - noteW, r.y + Theme.S(24), noteW, Theme.S(18)), note, Theme.SmallRight);
+            GUI.color = Color.white;
+            if (hover) _hint = Explain(g, who, what);
+
+            if (!GUI.Button(r, GUIContent.none, GUIStyle.none)) return;
+            _data.SetOpen(g, !open);
+            if (open) return;
+            _data.Selected = _scrollTo = null;
+            _data.Playhead = g.Last;
+            _playing = false;
+            g.Center(out float x, out float z);
+            _map.Focus(x, z);
+        }
+
+        private string Explain(Incident g, string who, string what)
+        {
+            string text = who + "\n" + what + "\n" + TimeRange.Stamp(g.First) + " to " + TimeRange.Clock(g.Last) + " (" + TimeRange.Duration(g.Last - g.First) + ")";
+            if (g.Type != RecordType.Destroy) return text;
+            if (g.Confirmed > 0) text += "\n" + g.Confirmed + " of " + g.Events.Count + " confirmed";
+            if (g.Player == 0) text += "\nNearby: " + string.Join(", ", g.Nearby().ConvertAll(_data.Name));
+            return text + "\n\n" + AreaReport.Explain(g.Confidence);
         }
 
         private int _chestVersion = -1;
@@ -487,17 +542,6 @@ namespace GriefLogServerside.Client
             GUIUtility.RotateAroundPivot(-45, r.center);
             Theme.Fill(bar, Theme.Destroyed);
             GUI.matrix = old;
-        }
-
-        private int FirstAt(long time)
-        {
-            int lo = 0, hi = _data.Events.Count;
-            while (lo < hi)
-            {
-                int mid = (lo + hi) / 2;
-                if (_data.Events[mid].Time < time) lo = mid + 1; else hi = mid;
-            }
-            return lo;
         }
 
         private void DrawArea(Rect r)

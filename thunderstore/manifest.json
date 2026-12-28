@@ -2,7 +2,7 @@
   "name": "GriefLogServerside",
   "version_number": "0.2.0",
   "website_url": "",
-  "description": "Find out who griefed your server. Records player movement, builds and destroyed pieces, and gives admins a map with a timeline. Server-side: players install nothing, and crossplay works.",
+  "description": "Find out who griefed your server. Records movement, builds, destroyed pieces and items taken from chests, and gives admins a map with a timeline. Server-side: players install nothing.",
   "dependencies": [
     "denikson-BepInExPack_Valheim-5.4.2360"
   ]

@@ -63,6 +63,21 @@ namespace GriefLogServerside.Logic
             }
             sb.AppendLine();
 
+            List<Incident> incidents = IncidentBuilder.Find(Events).FindAll(i => i.Type == RecordType.Destroy && !i.Own);
+            if (incidents.Count > 0)
+            {
+                sb.AppendLine("INCIDENTS (" + incidents.Count + ")");
+                foreach (Incident i in incidents)
+                {
+                    sb.Append(TimeRange.Stamp(i.First)).Append(" to ").Append(TimeRange.Stamp(i.Last)).Append("  ");
+                    sb.Append(i.Player != 0 ? playerName(i.Player) + " destroyed " : "Culprit unclear, destroyed ").Append(i.Describe(playerName));
+                    if (i.Player != 0) sb.Append(" (").Append(i.Confidence.ToString().ToLowerInvariant()).Append(", ").Append(i.Confirmed).Append(" confirmed)");
+                    else if (i.Nearby().Count > 0) sb.Append(", nearby: ").Append(string.Join(", ", i.Nearby().ConvertAll(id => playerName(id))));
+                    sb.AppendLine();
+                }
+                sb.AppendLine();
+            }
+
             // Destruction first, so a cut list never hides it.
             foreach (RecordType type in new[] { RecordType.Destroy, RecordType.Build })
             {

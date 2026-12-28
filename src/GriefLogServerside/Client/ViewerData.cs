@@ -16,6 +16,15 @@ namespace GriefLogServerside.Client
         public int Destroyed, Built;
     }
 
+    /// <summary>One line in the event list: a whole burst, or a single event.</summary>
+    internal sealed class EventRow
+    {
+        public Incident Incident;
+        public LogRecord Event;
+        /// <summary>Set on events listed under their opened burst.</summary>
+        public bool Child;
+    }
+
     /// <summary>One chest on the map, with everyone who used it. The most suspicious use comes first.</summary>
     internal sealed class ChestMarker
     {
@@ -42,6 +51,11 @@ namespace GriefLogServerside.Client
         public bool ShowDestroyed = true, ShowBuilt = true, HideOwn;
         public long Start, End, Playhead;
         public LogRecord Selected;
+
+        public bool Grouped = true;
+        private readonly HashSet<LogRecord> _opened = new HashSet<LogRecord>();
+        private List<EventRow> _rows;
+        private long _rowsFrom, _rowsTo;
 
         public bool ChestsOpen, ShowDeposits, ShowOwnChests;
         public string ChestSearch = "";
@@ -93,6 +107,7 @@ namespace GriefLogServerside.Client
             ShowDestroyed = old.ShowDestroyed;
             ShowBuilt = old.ShowBuilt;
             HideOwn = old.HideOwn;
+            Grouped = old.Grouped;
             ChestsOpen = old.ChestsOpen;
             ShowDeposits = old.ShowDeposits;
             ShowOwnChests = old.ShowOwnChests;
@@ -109,6 +124,51 @@ namespace GriefLogServerside.Client
         {
             string platform = Find(id)?.PlatformId;
             return string.IsNullOrEmpty(platform) ? "no platform ID" : platform;
+        }
+
+        /// <summary>The event list for the current time range, with bursts folded into one row.</summary>
+        public List<EventRow> Rows
+        {
+            get
+            {
+                if (_rows != null && _rowsFrom == Start && _rowsTo == End) return _rows;
+                _rowsFrom = Start;
+                _rowsTo = End;
+                _rows = new List<EventRow>();
+                List<LogRecord> shown = Events.FindAll(e => e.Time >= Start && e.Time <= End);
+                var member = new Dictionary<LogRecord, Incident>();
+                if (Grouped)
+                    foreach (Incident i in IncidentBuilder.Find(shown))
+                        foreach (LogRecord e in i.Events) member[e] = i;
+                foreach (LogRecord e in shown)
+                {
+                    if (!member.TryGetValue(e, out Incident incident)) _rows.Add(new EventRow { Event = e });
+                    else if (incident.Events[0] == e)
+                    {
+                        _rows.Add(new EventRow { Incident = incident });
+                        if (!_opened.Contains(e)) continue;
+                        foreach (LogRecord child in incident.Events) _rows.Add(new EventRow { Event = child, Child = true });
+                    }
+                }
+                return _rows;
+            }
+        }
+
+        public void RowsChanged() => _rows = null;
+
+        public bool IsOpen(Incident incident) => _opened.Contains(incident.Events[0]);
+
+        public void SetOpen(Incident incident, bool open)
+        {
+            if (open ? _opened.Add(incident.Events[0]) : _opened.Remove(incident.Events[0])) RowsChanged();
+        }
+
+        /// <summary>Opens the burst an event is folded into, and returns the event's place in the list or -1.</summary>
+        public int Reveal(LogRecord e)
+        {
+            EventRow folded = Rows.Find(r => r.Incident != null && !IsOpen(r.Incident) && r.Incident.Events.Contains(e));
+            if (folded != null) SetOpen(folded.Incident, true);
+            return Rows.FindIndex(r => r.Event == e);
         }
 
         public void ChestsChanged() => _chests = null;
@@ -183,6 +243,7 @@ namespace GriefLogServerside.Client
         public void Refilter()
         {
             ChestsChanged();
+            RowsChanged();
             Events.Clear();
             foreach (LogRecord e in Result.Events)
             {

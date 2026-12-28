@@ -1,6 +1,6 @@
 # Grief Log Serverside: Development Plan
 
-> **Status:** Recording, admin queries and the map window are built. Verified with unit tests, a simulated client on a local 1.0.32 dedicated server, and the real 1.0.32 client's main menu with sample data. The owner has tested it with real players on test1, and names and trails work for a player without mods. Not yet confirmed: crossplay and the harder attribution cases in section 8. The chest log (Phase 8) is built in 0.2.0 and tested with simulated clients and sample data, not yet with real players. **Next:** incident grouping (Phase 9) and player history (Phase 10), both planned.
+> **Status:** Recording, admin queries and the map window are built. Verified with unit tests, a simulated client on a local 1.0.32 dedicated server, and the real 1.0.32 client's main menu with sample data. The owner has tested it with real players on test1, and names and trails work for a player without mods. Not yet confirmed: crossplay and the harder attribution cases in section 8. The chest log (Phase 8) is built in 0.2.0 and tested with simulated clients and sample data, not yet with real players. Incident grouping (Phase 9) is built and tested with sample data. **Next:** player history (Phase 10), planned.
 >
 > **Purpose:** Let server admins see who was where, and who built or destroyed what, between two points in time.
 >
@@ -276,12 +276,13 @@ server -> client  GriefLogServerside_Reply   protocol, request ID, status, chunk
 - "Who was here" shows one chest line per player.
 - Chest records have their own limit in a query, so they can never push out destruction records. If they're cut, the tab says so.
 
-### 5.7 Incident grouping (planned)
+### 5.7 Incident grouping
 
 - Done in the viewer from data it already has, so no server change.
+- Building sprees are grouped the same way, because they fill most of the list. Destroying one's own pieces is a separate, uncolored group.
 - An incident is one player destroying at least 5 pieces built by others, with no gap over 60 seconds and no jump over 60 m. All three are starting values.
 - One row shows the player, count, start, end and the **lowest** confidence in the group, plus how many were confirmed. It never looks more certain than its parts.
-- Clicking centers the map and sets the time handles. Expanding shows every event.
+- Clicking opens the group, centers the map and moves the playhead to its end. The time handles stay put, because narrowing them would hide everything else.
 - `unclear` pieces have no culprit. They form their own incident, listing everyone nearby.
 
 ### 5.8 Player history (planned)
@@ -447,10 +448,10 @@ The riskiest part: can the server see who destroyed what?
 
 ### Phase 9: Incident grouping
 
-- [ ] `IncidentBuilder` in `Logic/`, with tests for gaps, distance, mixed confidence and own pieces
-- [ ] Grouped, expandable rows in the event list, with a switch back to the plain list
-- [ ] Click sets the map and time handles
-- [ ] Copy report starts with incidents
+- [x] `IncidentBuilder` in `Logic/`, with tests for gaps, distance, mixed confidence and own pieces
+- [x] Grouped, expandable rows in the event list, with a switch back to the plain list
+- [x] Click opens the group, centers the map and moves the playhead
+- [x] Copy report lists incidents before single events
 - [ ] **Verify:** a staged raid shows as one incident with the right times
 
 ### Phase 10: Player history
@@ -475,7 +476,9 @@ The riskiest part: can the server see who destroyed what?
 - **2026-12-28, chest probe on an isolated local 1.0.32 server:** 25 of 25 checks passed. A throwaway plugin used real chest, cart, Karve and grave objects and the game's own saving, and sent the data through `RPC_ZDOData` as two players. Adding, taking part of a stack, taking everything and item quality were correct and named the right player. Handing over, opening and moving items inside gave no event. Broken containers were told apart by their health. A full black metal chest is 486 bytes and takes about 0.03 ms to read. The clients were simulated, so real clients still need Phase 8's checks.
 - **2026-12-28, chest log 0.2.0 on an isolated local server:** the real mod wrote the right records for all chest cases in section 5.6, including graves, broken chests, a world chest and damaged contents. The older attribution, query and tracking checks still gave the same results. Clients were simulated.
 - **2026-12-28, Chests tab in the real client, main menu, sample data:** 8 of 8 click checks passed, including typing a search. 10,000 normal visits became 9 rows, with the staged theft above them. An open tab runs at the full 60 frames per second. Dragging a time handle takes about 91 ms per frame, of which 87 ms is redrawing five long trails and was there before. Checked by screenshot at 1920x1080 and 1280x720.
-- **Unit tests:** 32 of 32 pass.
+- **2026-12-28, owner's test on test1:** a real player putting 118 items into their own chest and taking them out was recorded with the right items and amounts. Taking from someone else's chest is not yet tested with real players.
+- **2026-12-28, incident grouping in the real client, main menu, sample data:** 230 events became 10 rows. Opening, closing, picking an event on the map and turning Group off all worked, 6 of 6 click checks.
+- **Unit tests:** 36 of 36 pass.
 
 ## 10. Open tuning points
 

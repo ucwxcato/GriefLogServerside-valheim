@@ -66,6 +66,39 @@ internal static class Program
             v.CloseAll();
             Check(written.Count == 2 && written[0].Player == 7 && Changes(written[0]) == "Coins:1:-10" && written[1].Player == 8 && Changes(written[1]) == "Coins:1:-40");
         });
+        Test("a raid becomes one incident", () =>
+        {
+            var list = new List<LogRecord>();
+            for (int i = 0; i < 60; i++) list.Add(Hit(i * 8000, 7, i, i % 4 == 0 ? Confidence.Confirmed : Confidence.Likely));
+            List<Incident> found = IncidentBuilder.Find(list);
+            Check(found.Count == 1 && found[0].Events.Count == 60 && found[0].Confirmed == 15 && found[0].Confidence == Confidence.Likely, "found " + found.Count);
+            Check(found[0].Describe(id => "P" + id) == "60 of P99's pieces" && found[0].Last == 59 * 8000);
+        });
+        Test("incidents split at a gap, a jump, another player and own pieces", () =>
+        {
+            var list = new List<LogRecord>();
+            for (int i = 0; i < 5; i++) list.Add(Hit(i * 1000, 7, 0));
+            for (int i = 0; i < 5; i++) list.Add(Hit(64001 + i * 1000, 7, 0));
+            for (int i = 0; i < 5; i++) list.Add(Hit(70000 + i * 1000, 7, 61));
+            for (int i = 0; i < 5; i++) list.Add(Hit(80000 + i, 8, 61));
+            for (int i = 0; i < 5; i++) list.Add(Hit(90000 + i, 99, 61));
+            List<Incident> found = IncidentBuilder.Find(list);
+            Check(found.Count == 5 && found[4].Own && !found[3].Own && found.TrueForAll(i => i.Events.Count == 5), "found " + found.Count);
+        });
+        Test("a few events, or the server's own, are no incident", () =>
+        {
+            var list = new List<LogRecord>();
+            for (int i = 0; i < 4; i++) list.Add(Hit(i, 7, 0));
+            for (int i = 0; i < 9; i++) list.Add(Hit(10 + i, 0, 0, Confidence.Server));
+            Check(IncidentBuilder.Find(list).Count == 0);
+        });
+        Test("unclear destruction is never folded into a named player's incident", () =>
+        {
+            var list = new List<LogRecord>();
+            for (int i = 0; i < 20; i++) list.Add(i % 2 == 0 ? Hit(i, 7, 0) : Hit(i, 0, 0, Confidence.Unclear));
+            List<Incident> found = IncidentBuilder.Find(list);
+            Check(found.Count == 2 && found[0].Events.Count == 10 && found[1].Player == 0 && string.Join(",", found[1].Nearby()) == "7,8", "found " + found.Count);
+        });
         Test("chests: only taking from others shows by default", () =>
         {
             var list = new List<LogRecord> { Took(1, 7, 1, "Wood:1:-5"), Took(2, 99, 1, "Wood:1:-5"), Took(3, 8, 1, "Wood:1:50") };
@@ -312,6 +345,11 @@ internal static class Program
             AreaReport report = AreaReport.Create(data, "World", -10, 20, 60, 0, 10000);
             string text = report.ToText(id => "P" + id, id => "Steam_" + id, p => p, i => i);
             Check(text.Contains("P7 (Steam_7)") && text.Contains("likely: P7, built by P99") && text.Contains("DESTROYED (1)"), text);
+            Check(!text.Contains("INCIDENTS"), "one event is no incident");
+            var raid = new QueryResult();
+            for (int i = 0; i < 6; i++) raid.Events.Add(Hit(5000 + i, 7, 0));
+            string raidText = AreaReport.Create(raid, "World", 0, 0, 60, 0, 10000).ToText(id => "P" + id, id => "Steam_" + id, p => p, i => i);
+            Check(raidText.Contains("INCIDENTS (1)") && raidText.Contains("P7 destroyed 6 of P99's pieces (likely, 0 confirmed)"), raidText);
             Check(!text.Contains("Chests"), "chest lines without chest data");
             data.Containers.Add(Took(6000, 7, 0, "Coins:1:-90", "SwordIron:3:-1"));
             text = AreaReport.Create(data, "World", 0, 0, 60, 0, 10000).ToText(id => "P" + id, id => "Steam_" + id, p => p, i => i);
@@ -355,6 +393,11 @@ internal static class Program
     }
 
     private static string Changes(LogRecord r) => string.Join(" ", Array.ConvertAll(r.Items, i => i.Key + ":" + i.Delta));
+
+    private static LogRecord Hit(long time, long player, float x, Confidence confidence = Confidence.Likely) => new LogRecord
+    {
+        Type = RecordType.Destroy, Time = time, Player = player, Confidence = confidence, Prefab = "wood_wall", X = x, Builder = 99, Nearby = new long[] { 7, 8 }
+    };
 
     private static LogRecord Pos(long time, float x, float z) => new LogRecord { Type = RecordType.Position, Time = time, Player = 1, X = x, Z = z };
 

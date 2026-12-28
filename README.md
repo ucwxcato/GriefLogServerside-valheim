@@ -34,6 +34,7 @@ In the window:
 - **Right-click a spot** to see who was there, when, and what they did. **Copy report** puts it on your clipboard as text.
 - Drag the timeline or press **Play** to watch what happened. The white handles narrow the time range.
 - Click an event to jump to that place and moment.
+- A burst of building or destruction by one player is one row, such as "Destroyed 62 of Astrid's pieces". Click it to see every piece. Its confidence is the lowest one in the group. Untick **Group** for the plain list.
 
 ![Who was here: the players near a destroyed building, with what each one built and destroyed](https://raw.githubusercontent.com/ucwxcato/GriefLogServerside-valheim/main/assets/window-who-was-here.png)
 
@@ -60,6 +61,8 @@ The **Chests** tab shows who took items from chests, carts, ships and graves tha
 - **Broke** means the chest was destroyed with items inside. The confidence levels above apply.
 - **Also deposits here** means the player stores items in the same chests, so they probably share them.
 - Tick **Deposits** or **Own chests** to see normal use too, or search for an item, player or chest.
+
+![The Chests tab, with a player who emptied two chests at the top](https://raw.githubusercontent.com/ucwxcato/GriefLogServerside-valheim/main/assets/window-chests.png)
 
 Taking something isn't proof of theft, because friends share chests. Someone who only looks inside a chest is not recorded.
 
