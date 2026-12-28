@@ -422,9 +422,9 @@ The riskiest part: can the server see who destroyed what?
 
 ### Phase 7: Release
 
-- [ ] README covers install, use, confidence levels and recorded data
-- [ ] CHANGELOG, manifest and icon are final
-- [ ] `scripts/package.ps1` succeeds
+- [x] README covers install, use, confidence levels and recorded data
+- [x] CHANGELOG, manifest and icon are final
+- [x] `scripts/package.ps1` succeeds
 - [ ] Mod is installed on the live server by the owner
 - [ ] Mod is added to catosaur.xyz (see AGENTS.md)
 
