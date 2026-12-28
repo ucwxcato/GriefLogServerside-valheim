@@ -72,6 +72,15 @@ namespace GriefLogServerside.Client
             Theme.Fill(new Rect(r.x, r.y, r.width, 1), Theme.Line);
         }
 
+        /// <summary>A checkbox as wide as its text. Moves x past it.</summary>
+        protected static bool Kind(ref float x, float y, float h, bool on, string text, Color color)
+        {
+            float w = Theme.Body.CalcSize(new GUIContent(text)).x + Theme.S(Theme.Large ? 48 : 44);
+            bool result = UI.Check(new Rect(x, y, w, h), on, text, color);
+            x += w;
+            return result;
+        }
+
         // ---- One open case ----
 
         protected void CaseHeader(Rect r, ref float y, Case c, GUIStyle title)

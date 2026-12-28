@@ -142,10 +142,14 @@ namespace GriefLogServerside.Client
             }
             else
             {
-                float third = r.width / 3;
-                bool destroyed = UI.Check(new Rect(r.x, y, third + Theme.S(8), row), Data.ShowDestroyed, "Destroyed", Theme.Destroyed);
-                bool built = UI.Check(new Rect(r.x + third + Theme.S(8), y, third - Theme.S(24), row), Data.ShowBuilt, "Built", Theme.Built);
-                bool own = UI.Check(new Rect(r.x + 2 * third - Theme.S(16), y, third + Theme.S(16), row), !Data.HideOwn, "Rebuilding", Theme.Muted);
+                float x = r.x + Theme.S(2);
+                bool destroyed = Kind(ref x, y, row, Data.ShowDestroyed, "Destroyed", Theme.Destroyed), built = Kind(ref x, y, row, Data.ShowBuilt, "Built", Theme.Built);
+                bool own = Kind(ref x, y, row, !Data.HideOwn, "Rebuilding", Theme.Muted), server = Kind(ref x, y, row, Data.ShowServer, "Server", Theme.Muted);
+                if (server != Data.ShowServer)
+                {
+                    Data.ShowServer = server;
+                    Data.ChestsChanged();
+                }
                 if (destroyed != Data.ShowDestroyed || built != Data.ShowBuilt || own == Data.HideOwn)
                 {
                     Data.ShowDestroyed = destroyed;

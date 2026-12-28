@@ -254,6 +254,10 @@ namespace GriefLogServerside.Client
             Data.Start = Data.Result.From;
             Data.End = Data.Result.To;
             ShowOnly(null);
+            // Server removals stay hidden, unless there is nothing else to show.
+            if (Data.Shown.Count > 0) return;
+            Data.ShowServer = true;
+            Data.ChestsChanged();
         }
 
         private void Toast(string text)

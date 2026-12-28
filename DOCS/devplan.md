@@ -223,6 +223,7 @@ Record only prefabs with both `Piece` and `WearNTear`, and with a non-zero creat
 | `server` | The server itself destroyed the piece |
 
 - A monster, a collapse or decay can still end up as `likely`, because it happens on the nearby player's client. The tooltip says so.
+- `server` rows are still recorded, but hidden in the window unless the admin turns them on. Mods that replace pieces cause hundreds. **Known gap:** if a mod makes the server own a piece, a player's hit goes straight to the server and `RouteRPC` never sees it, so that destruction is also `server`.
 - "Owner removed own piece" is shown when builder and culprit match, so normal rebuilding is easy to filter out.
 - Ignore objects already in `m_deadZDOs`, so late data isn't logged as a new build and destruction.
 
@@ -493,6 +494,7 @@ The riskiest part: can the server see who destroyed what?
 
 - **2026-12-29, three views in the real 1.0.32 client, main menu, sample data:** a throwaway plugin sent real left and right click, drag and key messages. Chooser, map menu, all four tabs, scroll arrows, zoom buttons, all Guided questions, lanes, place check, Escape and view switching gave the expected state. The simulated wheel message still doesn't reach the game, so wheel input was injected into the window code instead. Checked by screenshot at 1280x720, 1280x800 and 1920x1080, with no exceptions. Loading and answers from a server were not part of this test.
 - **2026-12-29, 10,000 extra scattered builds:** Side tabs and Player lanes stay at 60 frames per second, and about 38 to 45 while playing.
+- **2026-12-29, live server with ServersideQoL (read-only check):** 557 of 734 destroyed pieces were `server`. 436 of them were removed within 10 seconds of being built at the same spot, and 95 in one second. This fits a mod replacing pieces. Real destruction was still recorded as `likely` (169) and `unclear` (8). The toggle that hides them is covered by a unit test for the report, but not yet checked in the game.
 - **Unit tests:** all pass, including new ones for cases, chest cases and time inside a circle.
 
 ## 10. Open tuning points

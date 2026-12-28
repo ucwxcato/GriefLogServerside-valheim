@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.1
+
+- Pieces the server removes by itself are now hidden. Mods that replace pieces, such as ServersideQoL, can cause hundreds of them. Tick **Server** in Side tabs, or **Pieces removed by the server** in Player lanes, to see them.
+- Chests replaced by the server no longer show up as broken.
+- Copy report counts server removals in one line instead of listing them.
+- Only admins need to update.
+
 ## 1.1.0
 
 - `grieflog` now asks which view you want: **Side tabs**, **Guided** or **Player lanes**. You can switch at any time.

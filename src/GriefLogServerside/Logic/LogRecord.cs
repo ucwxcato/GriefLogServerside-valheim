@@ -50,6 +50,9 @@ namespace GriefLogServerside.Logic
         public int Held;
 
         /// <summary>A container that was destroyed with items in it. Its confidence says how sure the culprit is.</summary>
+        /// <summary>The server itself removed this. Usually another mod that replaces or cleans up pieces, not a player.</summary>
+        public bool ByServer => Confidence == Confidence.Server;
+
         public bool IsBroken => Type == RecordType.Container && Confidence != Confidence.None;
 
         public string Format()

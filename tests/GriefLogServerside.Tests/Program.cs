@@ -356,6 +356,19 @@ internal static class Program
             Check(text.Contains("took 91 items from 1 chest, emptied 1") && text.Contains("P7 took from P99's piece_chest, emptied: 90 Coins, 1 SwordIron (level 3)"), text);
             Check(AreaReport.Create(data, "World", 500, 20, 60, 0, 10000).Events.Count == 0, "event outside the area");
         });
+        Test("server removals are counted in a report, but never listed or called theft", () =>
+        {
+            var data = new QueryResult();
+            for (int i = 0; i < 300; i++) data.Events.Add(Hit(1000 + i, 0, 0, Confidence.Server));
+            data.Events.Add(Hit(5000, 7, 0));
+            LogRecord chest = Took(3000, 0, 0, "Wood:1:-50");
+            chest.Confidence = Confidence.Server;
+            data.Containers.Add(chest);
+            AreaReport report = AreaReport.Create(data, "World", 0, 0, 60, 0, 10000);
+            string text = report.ToText(id => "P" + id, id => "Steam_" + id, p => p, i => i);
+            Check(text.Contains("DESTROYED (1)") && text.Contains("likely: P7, built by P99") && text.Contains("also removed 300 pieces here"), text);
+            Check(report.Chests.Count == 0 && !text.Contains("TAKEN FROM"), "a chest replaced by the server is not theft");
+        });
         Test("every event ends up in exactly one case, with a careful sentence", () =>
         {
             string Name(long id) => "P" + id;

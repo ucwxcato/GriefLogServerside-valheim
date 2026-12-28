@@ -137,7 +137,15 @@ namespace GriefLogServerside.Client
             y += row;
             x = r.x + Theme.S(4);
             bool own = Kind(ref x, y, row, !Data.HideOwn, "Players destroying their own pieces", Theme.Muted);
+            y += row;
+            x = r.x + Theme.S(4);
+            bool server = Kind(ref x, y, row, Data.ShowServer, "Pieces removed by the server", Theme.Muted);
             y += row + Theme.S(6);
+            if (server != Data.ShowServer)
+            {
+                Data.ShowServer = server;
+                Data.ChestsChanged();
+            }
             if (destroyed != Data.ShowDestroyed || built != Data.ShowBuilt || chests != Data.ShowChests || own == Data.HideOwn)
             {
                 Data.ShowDestroyed = destroyed;
@@ -158,14 +166,6 @@ namespace GriefLogServerside.Client
                 if (!CaseRow(at, c)) return;
                 if (c == Data.Selected && Data.Area == null) Window.Deselect(); else Open(c);
             });
-        }
-
-        private static bool Kind(ref float x, float y, float h, bool on, string text, Color color)
-        {
-            float w = Theme.Body.CalcSize(new GUIContent(text)).x + Theme.S(44);
-            bool result = UI.Check(new Rect(x, y, w, h), on, text, color);
-            x += w;
-            return result;
         }
 
         private void Details(Rect r)
@@ -253,7 +253,7 @@ namespace GriefLogServerside.Client
             });
             var unclear = new Rect(r.x, bottom, r.width, row);
             Theme.Fill(new Rect(r.x, bottom, r.width, 1), Theme.Line);
-            GUI.Label(new Rect(r.x + Theme.S(34), bottom, Theme.S(200), row), "Unclear or server", Theme.BodyMuted);
+            GUI.Label(new Rect(r.x + Theme.S(34), bottom, Theme.S(200), row), Data.ShowServer ? "Unclear or server" : "Culprit unclear", Theme.BodyMuted);
             if (Data.Players.Exists(p => !p.Visible) && UI.Button(new Rect(r.x + names - Theme.S(142), bottom + Theme.S(3), Theme.S(130), row - Theme.S(6)), "Show everyone")) Window.ShowOnly(null);
             UI.Push(unclear);
             hit = Lane(new Rect(names, 0, time.width, row), null, t => X(t) - r.x) ?? hit;

@@ -47,6 +47,7 @@ First you choose a view. You can switch at any time with the buttons at the top,
 - Click the time at the top left to choose another one. Times are your own local time.
 - A burst of building or destruction by one player is one row, such as "Bjorn probably destroyed 62 of Astrid's pieces". Click it to see every piece. Its confidence is the lowest one in the group.
 - Untick **Rebuilding** to hide players destroying their own pieces.
+- Tick **Server** to see pieces the server removed by itself. They are hidden at first.
 
 ![Who was here: the players near a destroyed building, with what each one built and destroyed](https://raw.githubusercontent.com/ucwxcato/GriefLogServerside-valheim/main/assets/window-who-was-here.png)
 
@@ -70,9 +71,11 @@ The game doesn't always tell the server who broke a piece, so every destroyed pi
 | Confirmed | The server saw this player hit or remove the piece just before it was destroyed |
 | Likely | This was the only player nearby. A monster or a collapse is still possible |
 | Unclear | The server can't tell. Everyone nearby is listed |
-| Server | The server itself removed the piece |
+| Server | The server itself removed the piece. Hidden unless you turn it on |
 
 Look at the whole picture before you ban someone. One "likely" wall can be a troll. Sixty in a row while the owner is offline is something else.
+
+Server removals usually come from another mod. ServersideQoL, for example, replaces pieces right after they are built. If you use a mod that lets the server simulate buildings, turn them on when you investigate, because pieces broken by players may be listed there too.
 
 Crops, trees, terrain and items picked up from the ground are not recorded.
 

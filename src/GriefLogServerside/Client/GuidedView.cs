@@ -121,7 +121,7 @@ namespace GriefLogServerside.Client
 
         private List<Case> Find(Goal goal, long who)
         {
-            List<Case> found = Data.All.FindAll(c => goal == Goal.Player ? c.Player == who || c.Player == 0 && c.Nearby().Contains(who)
+            List<Case> found = Data.All.FindAll(c => goal == Goal.Player ? c.Player == who || c.Player == 0 && c.Confidence != Confidence.Server && c.Nearby().Contains(who)
                 : (goal == Goal.Chests ? c.Kind == CaseKind.Chests : IsDamage(c)) && (who == 0 || c.Owners().Contains(who)));
             if (goal != Goal.Player) found.Sort((a, b) => a.Serious != b.Serious ? b.Serious.CompareTo(a.Serious) : b.First.CompareTo(a.First));
             return found;

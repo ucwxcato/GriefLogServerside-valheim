@@ -36,6 +36,8 @@ namespace GriefLogServerside.Client
         private readonly Dictionary<string, string> _itemNames = new Dictionary<string, string>();
 
         public bool ShowDestroyed = true, ShowBuilt = true, ShowChests = true, HideOwn;
+        /// <summary>Pieces the server removed by itself. Off, because mods that replace pieces cause hundreds.</summary>
+        public bool ShowServer;
         public bool ShowDeposits, ShowOwnChests;
         public string ChestSearch = "";
         /// <summary>Normal chest use is only drawn when this is on. There can be a lot of it.</summary>
@@ -102,6 +104,7 @@ namespace GriefLogServerside.Client
             ShowBuilt = old.ShowBuilt;
             ShowChests = old.ShowChests;
             HideOwn = old.HideOwn;
+            ShowServer = old.ShowServer;
             ShowDeposits = old.ShowDeposits;
             ShowOwnChests = old.ShowOwnChests;
             ChestSearch = old.ChestSearch;
@@ -154,7 +157,7 @@ namespace GriefLogServerside.Client
                 _all = new List<Case>(_eventCases);
                 _all.AddRange(CaseBuilder.FromChests(ChestSummary.Build(Result.Containers, Result.From, Result.To, new ChestFilter
                 {
-                    Deposits = ShowDeposits, Own = ShowOwnChests, Matches = r => search.Length == 0 || Matches(r, search)
+                    Deposits = ShowDeposits, Own = ShowOwnChests, Matches = r => (ShowServer || !r.ByServer) && (search.Length == 0 || Matches(r, search))
                 })));
                 _all.Sort(CaseBuilder.ByTime);
                 return _all;
@@ -183,6 +186,7 @@ namespace GriefLogServerside.Client
 
         private bool IsShown(Case c)
         {
+            if (!ShowServer && c.Kind == CaseKind.Destroyed && c.Confidence == Confidence.Server) return false;
             if (Focus == 0)
             {
                 if (c.Kind == CaseKind.Destroyed ? !ShowDestroyed : c.Kind == CaseKind.Built ? !ShowBuilt : !ShowChests) return false;

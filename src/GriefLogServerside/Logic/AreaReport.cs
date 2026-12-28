@@ -21,7 +21,7 @@ namespace GriefLogServerside.Logic
         public static AreaReport Create(QueryResult data, string world, float x, float z, float radius, long from, long to)
         {
             var report = new AreaReport { World = world, X = x, Z = z, Radius = radius, From = from, To = to };
-            List<ChestGroup> chests = ChestSummary.Build(data.Containers, from, to, new ChestFilter { Matches = r => NearbyFinder.Within(r, x, z, radius) });
+            List<ChestGroup> chests = ChestSummary.Build(data.Containers, from, to, new ChestFilter { Matches = r => !r.ByServer && NearbyFinder.Within(r, x, z, radius) });
             foreach (ChestGroup g in chests) report.Chests.AddRange(g.Uses);
             report.Visits = NearbyFinder.Find(data.Tracks, data.Events, x, z, radius, from, to, chests);
             foreach (LogRecord e in data.Events)
@@ -35,7 +35,7 @@ namespace GriefLogServerside.Logic
             {
                 case Confidence.Confirmed: return "The server saw this player hit or remove the piece just before it was destroyed.";
                 case Confidence.Likely: return "This was the only player nearby. A monster or a collapse is still possible.";
-                case Confidence.Server: return "The server itself removed the piece.";
+                case Confidence.Server: return "The server itself removed the piece. This is usually another mod replacing or cleaning up pieces.";
                 default: return "The server could not tell who did it. Check who was nearby.";
             }
         }
@@ -81,7 +81,7 @@ namespace GriefLogServerside.Logic
             // Destruction first, so a cut list never hides it.
             foreach (RecordType type in new[] { RecordType.Destroy, RecordType.Build })
             {
-                List<LogRecord> list = Events.FindAll(e => e.Type == type);
+                List<LogRecord> list = Events.FindAll(e => e.Type == type && !e.ByServer);
                 sb.AppendLine((type == RecordType.Destroy ? "DESTROYED (" : "BUILT (") + list.Count + ")");
                 for (int i = 0; i < list.Count && i < MaxListed; i++)
                 {
@@ -101,6 +101,10 @@ namespace GriefLogServerside.Logic
                 if (list.Count > MaxListed) sb.AppendLine("... and " + (list.Count - MaxListed) + " more");
                 sb.AppendLine();
             }
+
+            // Mods that replace pieces can cause hundreds of these. Listing them would hide what players did.
+            int byServer = Events.FindAll(e => e.ByServer).Count;
+            if (byServer > 0) sb.AppendLine("The server itself also removed " + byServer + (byServer == 1 ? " piece" : " pieces") + " here. " + (byServer == 1 ? "It is" : "They are") + " not listed.").AppendLine();
 
             if (Chests.Count > 0)
             {
