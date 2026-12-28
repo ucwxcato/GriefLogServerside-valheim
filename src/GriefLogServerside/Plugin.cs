@@ -1,7 +1,10 @@
 using BepInEx;
 using BepInEx.Logging;
+using GriefLogServerside.Client;
 using GriefLogServerside.Server;
 using HarmonyLib;
+using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace GriefLogServerside
 {
@@ -26,6 +29,8 @@ namespace GriefLogServerside
                 return;
             }
 
+            // The dedicated server has no screen, so it never gets the window.
+            if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null) gameObject.AddComponent<ViewerWindow>();
             _harmony.PatchAll(typeof(Plugin).Assembly);
             Log.LogInfo(PluginName + " " + PluginVersion + " loaded.");
         }

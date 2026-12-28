@@ -24,6 +24,7 @@ namespace GriefLogServerside.Server
             if (!ReferenceEquals(_session, null) && !ReferenceEquals(_session, ZNet.instance)) Stop();
             if (Store == null && !TryStart()) return;
             Guard(PositionRecorder.Tick);
+            Guard(QueryService.Tick);
         }
 
         private static bool TryStart()
@@ -59,6 +60,8 @@ namespace GriefLogServerside.Server
             Store = null;
             _session = null;
             PieceRecorder.Reset();
+            PeerIdentity.Reset();
+            QueryService.Reset();
         }
 
         /// <summary>Recording must never break the game's own networking, so errors stop here.</summary>

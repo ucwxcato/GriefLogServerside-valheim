@@ -32,34 +32,40 @@ namespace GriefLogServerside.Server
             Seen.Clear();
             foreach (ZNetPeer peer in ZNet.instance.GetPeers())
             {
-                if (!peer.IsReady() || peer.m_playerID == 0L) continue;
+                if (!peer.IsReady()) continue;
+                long player = PeerIdentity.PlayerId(peer);
+                if (player == 0L) continue;
                 Seen.Add(peer.m_uid);
-                Sample(peer, now);
+                Sample(peer, player, now);
             }
 
             Gone.Clear();
             foreach (long uid in Online.Keys)
                 if (!Seen.Contains(uid)) Gone.Add(uid);
-            foreach (long uid in Gone) Leave(uid);
+            foreach (long uid in Gone)
+            {
+                Leave(uid);
+                PeerIdentity.Forget(uid);
+            }
         }
 
-        private static void Sample(ZNetPeer peer, float now)
+        private static void Sample(ZNetPeer peer, long player, float now)
         {
             Vector3 pos = peer.m_refPos;
             // Before spawning, a client reports 0,0,0 or its planned spawn point.
             if (peer.m_characterID.IsNone() || Mathf.Abs(pos.x) > WorldLimit || Mathf.Abs(pos.z) > WorldLimit) return;
 
-            if (Online.TryGetValue(peer.m_uid, out Tracked t) && t.Player != peer.m_playerID)
+            if (Online.TryGetValue(peer.m_uid, out Tracked t) && t.Player != player)
             {
                 Leave(peer.m_uid);
                 t = null;
             }
             if (t == null)
             {
-                string line = Recorder.Players.Update(peer.m_playerID, peer.m_socket.GetHostName(), peer.m_playerName);
+                string line = Recorder.Players.Update(player, peer.m_socket.GetHostName(), peer.m_playerName);
                 if (line != null) Recorder.Store.AddPlayerLine(line);
-                Recorder.Store.Add(new LogRecord { Type = RecordType.Join, Time = Recorder.Now, Player = peer.m_playerID });
-                t = new Tracked { Player = peer.m_playerID, WrittenAt = float.MinValue };
+                Recorder.Store.Add(new LogRecord { Type = RecordType.Join, Time = Recorder.Now, Player = player });
+                t = new Tracked { Player = player, WrittenAt = float.MinValue };
                 Online[peer.m_uid] = t;
             }
 

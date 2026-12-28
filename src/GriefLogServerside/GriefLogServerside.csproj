@@ -5,6 +5,8 @@
     <Reference Include="BepInEx" HintPath="$(LibDir)BepInEx.dll" Private="false" />
     <Reference Include="UnityEngine" HintPath="$(LibDir)UnityEngine.dll" Private="false" />
     <Reference Include="UnityEngine.CoreModule" HintPath="$(LibDir)UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="UnityEngine.IMGUIModule" HintPath="$(LibDir)UnityEngine.IMGUIModule.dll" Private="false" />
+    <Reference Include="UnityEngine.TextRenderingModule" HintPath="$(LibDir)UnityEngine.TextRenderingModule.dll" Private="false" />
     <Reference Include="assembly_valheim" HintPath="$(LibDir)assembly_valheim.dll" Private="false" />
     <Reference Include="assembly_utils" HintPath="$(LibDir)assembly_utils.dll" Private="false" />
     <Reference Include="assembly_guiutils" HintPath="$(LibDir)assembly_guiutils.dll" Private="false" />

@@ -1,6 +1,6 @@
 # GriefLogServerside development
 
-Records player positions, builds and destroyed pieces on a dedicated server. Admins who also install it on their client get a map and timeline viewer (planned). Regular players install nothing.
+Records player positions, builds and destroyed pieces on a dedicated server. Admins who also install it on their client get a map and timeline viewer with the F5 command `grieflog`. Regular players install nothing.
 
 ## Source of truth
 
@@ -10,6 +10,7 @@ Records player positions, builds and destroyed pieces on a dedicated server. Adm
 ## Hard rules
 
 - **Every successful build deploys to the Gale test profile UNLESS IT IS A SERVER-SIDE-ONLY MOD.** Build only with `scripts/build.ps1`. Never call a build deployed if the script reported a failure.
+- This mod has a client window, so every build deploys to the Gale profile `GriefLogServerside`. Do it while Valheim is closed. `deploy.ps1` refuses while it runs.
 - Only touch this mod's own folder in the profile and on the servers. Never change other plugins or their configs.
 - Never mutate a shared Unity material or prefab asset.
 - Game APIs on the main thread only.
@@ -25,7 +26,7 @@ Records player positions, builds and destroyed pieces on a dedicated server. Adm
 
 ```text
 Directory.Build.props     version, target framework, shared build settings
-src/GriefLogServerside/          the plugin: Plugin.cs (entry), ModConfig.cs (settings), Server/ (recording), Logic/ (testable code)
+src/GriefLogServerside/          the plugin: Plugin.cs (entry), ModConfig.cs (settings), Server/ (recording, queries), Client/ (admin window), Logic/ (testable code)
 tests/GriefLogServerside.Tests/  console tests for Logic/
 scripts/                  build, deploy, package, setup-references
 thunderstore/             manifest.json and icon.png (256x256)

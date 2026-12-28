@@ -16,8 +16,11 @@ $hash = (Get-FileHash $DllPath -Algorithm SHA256).Hash.ToLower()
 $failed = @()
 
 $plugins = Join-Path $GaleProfile 'BepInEx\plugins'
-if (-not (Test-Path -LiteralPath $plugins)) {
+if (-not (Test-Path -LiteralPath $GaleProfile)) {
     Write-Warning "NOT deployed: no Gale profile at $GaleProfile. Create it in Gale, install BepInExPack, then build again."
+    $failed += 'Gale'
+} elseif (Get-Process -Name 'valheim' -ErrorAction SilentlyContinue) {
+    Write-Warning 'NOT deployed: Valheim is running. Close it, then build again.'
     $failed += 'Gale'
 } else {
     try {
@@ -27,6 +30,9 @@ if (-not (Test-Path -LiteralPath $plugins)) {
         Copy-Item -LiteralPath $DllPath -Destination $dest -Force
         if ((Get-FileHash $dest -Algorithm SHA256).Hash.ToLower() -ne $hash) { throw 'Hash mismatch' }
         Write-Host "OK   Gale profile: $dest"
+        if (-not (Test-Path -LiteralPath (Join-Path $GaleProfile 'BepInEx\core\BepInEx.dll'))) {
+            Write-Warning 'The Gale profile has no BepInEx yet, so the mod will not load. Install BepInExPack in that profile.'
+        }
     } catch { Write-Warning "FAIL Gale profile (is Valheim running?): $_"; $failed += 'Gale' }
 }
 

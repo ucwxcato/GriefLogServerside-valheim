@@ -1,24 +1,65 @@
 # Grief Log Serverside
 
-TODO: what the mod does for the player, in one or two sentences.
+Find out who griefed your server. The mod records where players go, what they build and which pieces get destroyed. Admins open a window with a map and a timeline to see what happened.
 
 ## Install
 
-TODO: say who needs it: players, the server, or both.
+Regular players install nothing. Crossplay players are recorded too.
 
-1. Install with Gale or another Thunderstore mod manager. BepInEx installs with it.
-2. Start Valheim.
+1. **Server:** put `GriefLogServerside.dll` in `BepInEx/plugins/GriefLogServerside/` on the dedicated server and restart it.
+2. **Admins:** install the same mod on your own game with Gale or another Thunderstore mod manager. You must be in the server's `adminlist.txt`.
 
-To install by hand, put `GriefLogServerside.dll` in `BepInEx/plugins/GriefLogServerside/`.
+Recording starts when the mod is installed. It can't show anything from before that.
 
 ## Use
 
-TODO
+Press F5 and type `grieflog`. The console must be enabled in the game's settings, or with the `-console` launch option.
+
+| Command | Opens |
+|---|---|
+| `grieflog` | The window, ready for you to enter dates and times |
+| `grieflog 12h` | The last 12 hours. Also takes minutes (`30m`) and days (`2d`) |
+| `grieflog 12h 6h` | From 12 hours ago to 6 hours ago |
+| `grieflog 2026-12-28T18:00 2026-12-28T22:00` | An exact range |
+
+In the window:
+
+- Enter From and To, then press **Load**. Times are your own local time.
+- While **Now** is on, To follows the clock. Press Load again to fetch the latest events. Typing an end time turns it off.
+- Scroll to zoom and drag to move the map.
+- **Right-click a spot** to see who was there, when, and what they did. **Copy report** puts it on your clipboard as text.
+- Drag the timeline or press **Play** to watch what happened. The white handles narrow the time range.
+- Click an event to jump to that place and moment.
+
+## How sure is it?
+
+The game doesn't always tell the server who broke a piece, so every destroyed piece has a confidence level.
+
+| Level | Meaning |
+|---|---|
+| Confirmed | The server saw this player hit or remove the piece just before it was destroyed |
+| Likely | This was the only player nearby. A monster or a collapse is still possible |
+| Unclear | The server can't tell. Everyone nearby is listed |
+| Server | The server itself removed the piece |
+
+Look at the whole picture before you ban someone. One "likely" wall can be a troll. Sixty in a row while the owner is offline is something else.
+
+Crops, trees, terrain and items taken from chests are not recorded.
+
+## What is stored
+
+The server keeps player names, platform IDs, positions, builds and destroyed pieces in `BepInEx/config/GriefLogServerside/`. Records are deleted after 30 days by default. Every time an admin loads the log, it's noted in the server's log file. Consider telling your players that the server records activity.
 
 ## Settings
 
 The config file is `BepInEx/config/catos.grieflogserverside.cfg`. It appears after the first start. Restart after changing a setting.
 
-| Setting | Default | What it does |
-|---|---|---|
-| `General` / `Enabled` | `true` | Turns the mod on or off |
+| Setting | Default | Used by | What it does |
+|---|---|---|---|
+| `General` / `Enabled` | `true` | Both | Turns the mod on or off |
+| `Recording` / `PositionInterval` | `4` | Server | Seconds between position checks. Minimum 2 |
+| `Recording` / `RecordBuilds` | `true` | Server | Records placed pieces |
+| `Recording` / `RecordDestruction` | `true` | Server | Records destroyed pieces |
+| `Storage` / `RetentionDays` | `30` | Server | Days to keep records. `0` keeps everything |
+| `Query` / `MaxRangeDays` | `7` | Server | Longest time range an admin can load at once |
+| `Viewer` / `NearbyRadius` | `60` | Admin | Size of the right-click search, in meters |

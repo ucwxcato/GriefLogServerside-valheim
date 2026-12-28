@@ -9,6 +9,8 @@ namespace GriefLogServerside
         internal static ConfigEntry<bool> RecordBuilds;
         internal static ConfigEntry<bool> RecordDestruction;
         internal static ConfigEntry<int> RetentionDays;
+        internal static ConfigEntry<int> MaxRangeDays;
+        internal static ConfigEntry<float> NearbyRadius;
 
         internal static void Bind(ConfigFile config)
         {
@@ -17,6 +19,8 @@ namespace GriefLogServerside
             RecordBuilds = config.Bind("Recording", "RecordBuilds", true, "Server only. Records placed building pieces.");
             RecordDestruction = config.Bind("Recording", "RecordDestruction", true, "Server only. Records destroyed building pieces.");
             RetentionDays = config.Bind("Storage", "RetentionDays", 30, "Server only. Days to keep records. 0 keeps everything. Restart after changing it.");
+            MaxRangeDays = config.Bind("Query", "MaxRangeDays", 7, "Server only. Longest time range an admin can load at once.");
+            NearbyRadius = config.Bind("Viewer", "NearbyRadius", 60f, "Admin client only. Radius in meters for the right-click \"who was here\" search.");
         }
     }
 }

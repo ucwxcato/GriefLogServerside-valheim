@@ -13,7 +13,7 @@ $core = Join-Path $GaleProfile 'BepInEx\core'
 if (-not (Test-Path -LiteralPath $core)) { $core = Join-Path $ServerPath 'BepInEx\core' }
 
 $files = @("$core\0Harmony.dll", "$core\BepInEx.dll")
-$files += 'UnityEngine', 'UnityEngine.CoreModule', 'assembly_valheim', 'assembly_utils', 'assembly_guiutils' |
+$files += 'UnityEngine', 'UnityEngine.CoreModule', 'UnityEngine.IMGUIModule', 'UnityEngine.TextRenderingModule', 'assembly_valheim', 'assembly_utils', 'assembly_guiutils' |
     ForEach-Object { "$managed\$_.dll" }
 $jotunn = Join-Path $GaleProfile 'BepInEx\plugins\ValheimModding-Jotunn\Jotunn.dll'
 if (Test-Path -LiteralPath $jotunn) { $files += $jotunn }

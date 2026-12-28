@@ -50,10 +50,11 @@ namespace GriefLogServerside.Server
             long senderPlayer = 0L;
             foreach (ZNetPeer peer in ZNet.instance.GetPeers())
             {
-                if (peer.m_playerID == 0L) continue;
-                if (peer.m_uid == sender) senderPlayer = peer.m_playerID;
+                long player = PeerIdentity.PlayerId(peer);
+                if (player == 0L) continue;
+                if (peer.m_uid == sender) senderPlayer = player;
                 float dx = peer.m_refPos.x - pos.x, dz = peer.m_refPos.z - pos.z;
-                if (dx * dx + dz * dz <= NearbyRadius * NearbyRadius) nearby.Add(peer.m_playerID);
+                if (dx * dx + dz * dz <= NearbyRadius * NearbyRadius) nearby.Add(player);
             }
 
             long attacker = 0L;
@@ -88,12 +89,12 @@ namespace GriefLogServerside.Server
                 hit.Deserialize(ref pkg);
                 if (hit.m_attacker.IsNone()) return;
                 foreach (ZNetPeer peer in ZNet.instance.GetPeers())
-                    if (peer.m_characterID == hit.m_attacker) player = peer.m_playerID;
+                    if (peer.m_characterID == hit.m_attacker) player = PeerIdentity.PlayerId(peer);
             }
             else
             {
                 ZNetPeer peer = ZNet.instance.GetPeer(data.m_senderPeerID);
-                if (peer != null) player = peer.m_playerID;
+                if (peer != null) player = PeerIdentity.PlayerId(peer);
             }
             if (player == 0L) return;
 

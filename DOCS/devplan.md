@@ -1,6 +1,6 @@
 # Grief Log Serverside: Development Plan
 
-> **Status:** Recording and storage are built. They pass unit tests and a simulated-client test on a local 1.0.32 dedicated server. Not yet tested with real players. The query, map window and timeline are planned.
+> **Status:** Recording, admin queries and the map window are built. Verified with unit tests, a simulated client on a local 1.0.32 dedicated server, and the real 1.0.32 client's main menu with sample data. Not yet tested with real players, crossplay or a real client-to-server query.
 >
 > **Purpose:** Let server admins see who was where, and who built or destroyed what, between two points in time.
 >
@@ -123,7 +123,8 @@ Re-check these after each game update.
 | Clients send their position every 2 seconds, whether or not it's public | Client `ZNet.SendPeriodicData` calling `SendServerSyncPlayerData` |
 | The server stores it in `peer.m_refPos` | `ZNet.RPC_ServerSyncedPlayerData` |
 | The dedicated server build parks its **own** reference position at 1,000,000. This does not touch `peer.m_refPos` | `Game.FixedUpdate`, server build only |
-| The server knows the character ID, name and platform ID | `peer.m_playerID`, `peer.m_playerName`, `m_socket.GetHostName()` |
+| The server knows the player's name and platform ID | `peer.m_playerName`, `m_socket.GetHostName()` |
+| **Unmodded clients never send `PlayerID`**, so `peer.m_playerID` is 0. The ID is in the character object | `ZDOVars.s_playerID` on the ZDO `peer.m_characterID`, set by `Player.SetPlayerID` |
 | Platform ID format differs: Steam sockets give a bare number, PlayFab sockets a prefixed ID | `ZSteamSocket.GetHostName`, `ZPlayFabSocket.GetHostName` |
 | New objects from a client are created inside one method | `ZDOMan.RPC_ZDOData` calling private `CreateNewZDO(ZDOID, Vector3, int)`. Data is filled in afterwards |
 | Pieces store who built them | `ZDOVars.s_creator`, matching the player ID |
@@ -293,7 +294,7 @@ server -> client  GriefLogServerside_Reply   protocol, request ID, status, chunk
 - [x] Template copied and renamed to GriefLogServerside, reference DLLs in `lib/`
 - [x] Engine facts in section 4.1 read in the 1.0.32 code
 - [ ] Create the Gale profile `GriefLogServerside` with BepInExPack
-- [ ] Add the extra Unity modules (IMGUI, text rendering) to the csproj and `setup-references.ps1`
+- [x] Add the extra Unity modules (IMGUI, text rendering) to the csproj and `setup-references.ps1`
 - [x] Fill in the TODOs in `AGENTS.md`, including the observe-only rule
 - [ ] **Verify:** an empty build loads on both the client and a dedicated server without errors
 
@@ -301,7 +302,7 @@ server -> client  GriefLogServerside_Reply   protocol, request ID, status, chunk
 
 The riskiest part: can the server see who destroyed what?
 
-- [ ] `PositionRecorder` writes to the log (authored, needs a connected player)
+- [x] `PositionRecorder` writes to the log (simulated client)
 - [x] `PieceRecorder` catches builds in `RPC_ZDOData` (simulated client)
 - [x] `PieceRecorder` catches destructions with their sender in `RPC_DestroyZDO` (simulated client)
 - [x] Relayed hits and hammer removals are captured in `RouteRPC` (simulated client)
@@ -320,11 +321,11 @@ The riskiest part: can the server see who destroyed what?
 
 ### Phase 3: Admin queries
 
-- [ ] `QueryCodec` with versioning, compression and chunks
-- [ ] `QueryService` with admin check, limits, background read and paced sending
-- [ ] `QueryClient` with reassembly, cancel and timeout
-- [ ] `grieflog` command with range parsing, printing a text summary at first
-- [ ] Tests: chunk order, missing chunk, oversized values, time parsing, thinning keeps the first and last point
+- [x] `QueryCodec` with versioning, compression and chunks
+- [x] `QueryService` with admin check, limits, background read and paced sending
+- [x] `QueryClient` with reassembly, cancel and timeout
+- [x] `grieflog` command with range parsing. It opens the window directly, so no text summary was needed
+- [x] Tests: chunk order, missing chunk, oversized values, time parsing, thinning keeps the first and last point
 - [ ] **Verify:** an admin gets data, a non-admin is refused, and a missing server mod gives the timeout message
 
 ### Phase 4: Map window
@@ -332,20 +333,20 @@ The riskiest part: can the server see who destroyed what?
 - [ ] `WorldMapTexture` builds a fog-free map with water and height shading, cached per world
 - [ ] Window opens from the command, closes the console and blocks game input
 - [ ] Pan and zoom
-- [ ] Trails and named player markers, with splits at portals and relogs
-- [ ] Build and destruction markers with tooltips
-- [ ] Player and event filters
+- [x] Trails and named player markers, with splits at portals and relogs
+- [x] Build and destruction markers with tooltips
+- [x] Player and event filters
 - [ ] **Verify:** a marker placed at a known in-game position appears at the same spot as on the real map
 - [ ] **Verify:** input returns to normal after every way of closing the window
 
 ### Phase 5: Timeline and investigation
 
-- [ ] Start handle, end handle and playhead
-- [ ] Play, pause and speed
-- [ ] Event list that centers the map
-- [ ] Right-click "who was here" list
-- [ ] Exact From and To date and time fields with validation, quick ranges and Load
-- [ ] Tests: position between two points, gaps, radius search edges
+- [x] Start handle, end handle and playhead
+- [x] Play, pause and speed
+- [x] Event list that centers the map
+- [x] Right-click "who was here" list with a Copy report button
+- [x] Exact From and To date and time fields with validation, quick ranges and Load
+- [x] Tests: position between two points, gaps, radius search edges
 - [ ] **Verify:** staged grief test. One person destroys a small base, and an admin who wasn't told finds out who and when using only the viewer
 
 ### Phase 6: Hardening
@@ -368,6 +369,11 @@ The riskiest part: can the server see who destroyed what?
 
 - **2026-12-28, unit tests:** 11 of 11 pass, run under a comma-decimal culture.
 - **2026-12-28, isolated local dedicated server, BepInEx 5.4.23.3:** a throwaway plugin fed fake client messages into the real game methods. Lone attacker gave `likely`. Two players nearby gave `unclear`. A relayed hit and a relayed hammer removal gave `confirmed` for the attacker, not the piece's owner. A relayed monster hit gave `unclear`. Server removal gave `server`. Late data for a dead object, a piece without a creator, a tree and a carrot gave no records. This isn't proof of behavior with real clients.
+- **2026-12-28, query test on the same kind of server:** an admin got tracks, names and 12 events. A non-admin was refused with no data. Damaged queries were ignored without dropping the connection. A simulated walker's position, join and leave were recorded.
+- **2026-12-28, real client, main menu, sample data:** 14 of 15 control checks passed with real window messages: pan, right-click report, Escape, event click, map click, timeline, start handle, filters, quick range, play, load. Mouse-wheel zoom could not be tested, because the wheel message never reached the game. Checked by screenshot at 1920x1080 and 1280x720.
+- **Unit tests:** 24 of 24 pass.
+- **2026-12-28, first real test on test1:** the admin's trail and builds were correct. The second player (no mods) had builds but no name or trail, because recording relied on `peer.m_playerID`, which only Server_devcommands sends. Fixed with `PeerIdentity`, which reads the character object.
+- **2026-12-28, test1 records:** real destruction is recorded, including `likely` for a wall broken by another player. The window missed it because To stayed at the opening time. To now follows the clock until the admin sets it.
 
 ## 10. Open tuning points
 
