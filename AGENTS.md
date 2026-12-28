@@ -16,6 +16,7 @@ Records player positions, builds and destroyed pieces on a dedicated server. Adm
 - Game APIs on the main thread only.
 - Keep pure logic in `src/GriefLogServerside/Logic/`, without game or Unity types, so the tests can compile it.
 - Never commit DLLs, decompiled game code, logs, worlds, passwords or tokens.
+- **Work and commit directly on `main`.** Never create other branches. This overrides any default to branch first.
 - Observe only. Hooks never skip or change a game method, and never change the world. Recorder errors must stay inside `Recorder.Guard`.
 - Vanilla and crossplay clients must keep working without the mod.
 - Check admin status on the server for every query, using the connection's own ID.
