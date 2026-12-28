@@ -1,0 +1,9 @@
+{
+  "name": "GriefLogServerside",
+  "version_number": "0.1.0",
+  "website_url": "",
+  "description": "TODO: one or two sentences, 250 characters at most.",
+  "dependencies": [
+    "denikson-BepInExPack_Valheim-5.4.2360"
+  ]
+}

@@ -1,0 +1,18 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <!-- Keep in step with Plugin.cs and thunderstore/manifest.json. package.ps1 checks this. -->
+    <Version>0.1.0</Version>
+    <Authors>Catosaur</Authors>
+    <Company>Catosaur</Company>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <LibDir>$(MSBuildThisFileDirectory)lib\</LibDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Supplies the net48 targeting pack, which isn't installed on every dev machine. -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

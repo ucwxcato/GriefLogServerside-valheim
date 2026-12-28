@@ -1,0 +1,92 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+
+namespace GriefLogServerside.Logic
+{
+    /// <summary>Who was at one spot and what happened there, on screen and as text to paste elsewhere.</summary>
+    public sealed class AreaReport
+    {
+        private const int MaxListed = 200;
+
+        public string World = "";
+        public float X, Z, Radius;
+        public long From, To;
+        public List<Visit> Visits = new List<Visit>();
+        public List<LogRecord> Events = new List<LogRecord>();
+
+        public static AreaReport Create(QueryResult data, string world, float x, float z, float radius, long from, long to)
+        {
+            var report = new AreaReport { World = world, X = x, Z = z, Radius = radius, From = from, To = to };
+            report.Visits = NearbyFinder.Find(data.Tracks, data.Events, x, z, radius, from, to);
+            foreach (LogRecord e in data.Events)
+                if (e.Time >= from && e.Time <= to && NearbyFinder.Within(e, x, z, radius)) report.Events.Add(e);
+            return report;
+        }
+
+        public static string Explain(Confidence c)
+        {
+            switch (c)
+            {
+                case Confidence.Confirmed: return "The server saw this player hit or remove the piece just before it was destroyed.";
+                case Confidence.Likely: return "This was the only player nearby. A monster or a collapse is still possible.";
+                case Confidence.Server: return "The server itself removed the piece.";
+                default: return "The server could not tell who did it. Check who was nearby.";
+            }
+        }
+
+        public string ToText(Func<long, string> playerName, Func<long, string> platformId, Func<string, string> pieceName)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("GRIEF LOG REPORT");
+            sb.AppendLine("World:    " + World);
+            sb.AppendLine("Location: X " + Number(X) + ", Z " + Number(Z) + " (within " + Number(Radius) + " m)");
+            sb.AppendLine("Period:   " + TimeRange.Stamp(From) + " to " + TimeRange.Stamp(To) + " (UTC" + TimeRange.ToLocal(From).ToString("zzz", CultureInfo.InvariantCulture) + ")");
+            sb.AppendLine();
+
+            sb.AppendLine("PLAYERS");
+            if (Visits.Count == 0) sb.AppendLine("Nobody was recorded here.");
+            foreach (Visit v in Visits)
+            {
+                sb.AppendLine(playerName(v.Player) + " (" + platformId(v.Player) + ")");
+                if (v.WasThere)
+                    sb.AppendLine("  Present:   " + TimeRange.Stamp(v.First) + " to " + TimeRange.Stamp(v.Last) + ", " + TimeRange.Duration(v.DurationMs)
+                        + " in total, closest " + Number(v.Closest) + " m");
+                sb.AppendLine("  Destroyed: " + v.Destroyed + "   Built: " + v.Built);
+            }
+            sb.AppendLine();
+
+            // Destruction first, so a cut list never hides it.
+            foreach (RecordType type in new[] { RecordType.Destroy, RecordType.Build })
+            {
+                List<LogRecord> list = Events.FindAll(e => e.Type == type);
+                sb.AppendLine((type == RecordType.Destroy ? "DESTROYED (" : "BUILT (") + list.Count + ")");
+                for (int i = 0; i < list.Count && i < MaxListed; i++)
+                {
+                    LogRecord e = list[i];
+                    sb.Append(TimeRange.Stamp(e.Time)).Append("  ").Append(pieceName(e.Prefab));
+                    if (type == RecordType.Build) sb.Append(", by ").Append(playerName(e.Player));
+                    else
+                    {
+                        sb.Append(", ").Append(e.Confidence.ToString().ToLowerInvariant());
+                        if (e.Player != 0) sb.Append(": ").Append(playerName(e.Player));
+                        sb.Append(", built by ").Append(playerName(e.Builder));
+                        if (e.Confidence == Confidence.Unclear && e.Nearby.Length > 0)
+                            sb.Append(", nearby: ").Append(string.Join(", ", Array.ConvertAll(e.Nearby, id => playerName(id))));
+                    }
+                    sb.AppendLine();
+                }
+                if (list.Count > MaxListed) sb.AppendLine("... and " + (list.Count - MaxListed) + " more");
+                sb.AppendLine();
+            }
+
+            sb.AppendLine("CONFIDENCE");
+            foreach (Confidence c in new[] { Confidence.Confirmed, Confidence.Likely, Confidence.Unclear, Confidence.Server })
+                sb.AppendLine(c.ToString().ToLowerInvariant() + ": " + Explain(c));
+            return sb.ToString();
+        }
+
+        private static string Number(float v) => v.ToString("0", CultureInfo.InvariantCulture);
+    }
+}

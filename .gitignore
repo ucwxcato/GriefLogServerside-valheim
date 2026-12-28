@@ -1,0 +1,164 @@
+# Never commit game files, builds, secrets or worlds
+
+# --- Build output ---
+[Bb]in/
+[Oo]bj/
+[Aa]rtifacts/
+[Dd]ist/
+[Pp]ublish/
+[Tt]est[Rr]esults/
+*.binlog
+*.trx
+*.coverage
+*.coveragexml
+coverage*/
+
+# --- Game, Unity and BepInEx DLLs (copyrighted, never commit) ---
+# Restore them with scripts/setup-references.ps1
+/lib/
+/.deps/
+*.dll
+*.pdb
+*.mdb
+*.exe
+*.so
+*.dylib
+
+# --- Decompiled game code (never commit) ---
+[Dd]ecompiled/
+server_src/
+client_src/
+
+# --- Release packages ---
+# Source files in thunderstore/ (manifest, README, icon) stay tracked
+*.zip
+*.7z
+*.rar
+*.tar
+*.tar.gz
+*.nupkg
+/thunderstore/staging/
+/thunderstore/plugins/
+
+# --- NuGet ---
+[Pp]ackages/
+*.nuget.props
+*.nuget.targets
+project.lock.json
+
+# --- Local test servers and game profiles ---
+/TEST_SERVER/
+/test-server/
+/server/
+BepInEx/
+doorstop_config.ini
+.doorstop_version
+doorstop_libs/
+winhttp.dll
+steamapps/
+
+# --- Valheim worlds, characters and player lists ---
+worlds/
+worlds_local/
+characters/
+characters_local/
+*.db
+*.db2
+*.fwl
+*.fwl2
+*.fch
+*.chunk
+*.chunks
+*.db.old
+*.fwl.old
+*.fch.old
+adminlist.txt
+bannedlist.txt
+permittedlist.txt
+
+# --- Logs, dumps and test captures ---
+[Ll]ogs/
+*.log
+*.log.*
+*.dmp
+*.mdmp
+*.stackdump
+*.pcap
+*.pcapng
+/captures/
+/recordings/
+
+# --- Secrets and machine-specific settings ---
+.env
+.env.*
+!.env.example
+/secrets/
+/credentials/
+*.pem
+*.key
+*.ppk
+*.pfx
+*.p12
+id_rsa*
+id_ed25519*
+*.launch
+*.local.json
+*.local.ps1
+*.local.props
+Directory.Build.props.user
+
+# --- Editors and IDEs ---
+.vs/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/tasks.json
+.idea/
+*.user
+*.userosscache
+*.suo
+*.rsuser
+*.sln.iml
+*.DotSettings.user
+_ReSharper*/
+
+# --- AI tools (personal settings only) ---
+.claude/settings.local.json
+.claude/worktrees/
+CLAUDE.local.md
+.opencode/
+.cursor/
+.aider*
+
+# --- Scripting ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+node_modules/
+
+# --- Temporary and backup files ---
+/_backups/
+/backups/
+/scratch/
+/tmp/
+/temp/
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+*.swp
+*~
+
+# --- Operating systems ---
+.DS_Store
+._*
+Thumbs.db
+ehthumbs.db
+[Dd]esktop.ini
+$RECYCLE.BIN/
+
+# --- Live configs can hold secrets. Commit only *.example.cfg ---
+*.cfg
+!*.example.cfg
+server-ips.md

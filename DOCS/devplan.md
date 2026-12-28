@@ -1,0 +1,375 @@
+# Grief Log Serverside: Development Plan
+
+> **Status:** Recording and storage are built. They pass unit tests and a simulated-client test on a local 1.0.32 dedicated server. Not yet tested with real players. The query, map window and timeline are planned.
+>
+> **Purpose:** Let server admins see who was where, and who built or destroyed what, between two points in time.
+>
+> **Authority:** This is the canonical plan for GriefLogServerside. There are no related plans.
+>
+> **Target:** Valheim 1.0.32, network version 42, dedicated server with crossplay, BepInEx 5, Harmony, `net48`.
+
+**Checkbox rule:** tick an item only when its evidence exists. A build or a plugin load line isn't gameplay proof.
+
+**Labels:** *Verified in source* means read in the decompiled 1.0.32 code. It does not mean tested in game. File names, record formats, RPC names and config keys below are proposed until built.
+
+## 0. Outcome
+
+A base gets destroyed overnight. An admin opens the F5 console, types `grieflog 12h`, and a window opens with the full world map. It shows each player's trail, every build and every destruction. The admin finds the base, drags the timeline, and sees who was there and what happened.
+
+Complete when:
+
+```text
+server records -> base is destroyed -> admin runs grieflog -> map shows trails and events
+-> admin right-clicks the base -> list of who was there, when, and what they built or destroyed
+```
+
+## 1. Locked decisions
+
+- **Name:** GriefLogServerside, GUID `catos.grieflogserverside`. The admin command stays `grieflog`. The project folder is still called `MapStealer`.
+- **One DLL, two roles.** On a dedicated server it records and answers queries. On a client it only adds the viewer.
+- **Players install nothing.** Vanilla PC and console crossplay players are recorded the same way.
+- **The server checks admin status on every query.** The client's own admin check is only for a friendlier message.
+- **It tracks positions, not the player's own map.** A vanilla client never sends its explored map, so the server can't read it. The recorded trail replaces it and adds timestamps.
+- **Recording starts at install.** Nothing before that can be recovered.
+- **Read-only.** The mod never changes the world, pieces or players, and never punishes anyone.
+- **Attribution shows its confidence.** The viewer must never present an inferred culprit as proven (section 5.3).
+- **No Jotunn.** The mod needs one command, two RPCs and one window.
+- **IMGUI window.** It avoids asset bundles and is enough for an admin tool.
+- **Times** are stored in UTC and shown in the admin's local time.
+
+## 2. Goals and non-goals
+
+### Goals
+
+- Record every player's position, even when they hide it on the map.
+- Record placed and destroyed building pieces with time, place, builder and likely culprit.
+- Show a chosen time range on a full map, with a timeline to scrub and play.
+- Answer "who was near this spot?" with one click.
+- Stay light enough to run permanently.
+
+### Explicitly out of scope
+
+- Recovering evidence from before install.
+- Showing the player's real fog-of-war map or private pins.
+- Rollback or repair of destroyed bases.
+- Automatic kicks, bans or Discord alerts.
+- Chest theft. Candidate for a later version.
+- Crops, terrain edits, trees and rocks. Growing crops replace themselves, which would look like destruction.
+- Recording on player-hosted (non-dedicated) games.
+- Defending against modified clients that send false positions or sender IDs.
+
+## 3. Admin experience
+
+### 3.1 Command
+
+The F5 console must be enabled in the game's settings or with the `-console` launch option.
+
+| Command | Result |
+|---|---|
+| `grieflog` | Opens the window with the last 2 hours filled in. The admin sets the exact dates and times there |
+| `grieflog 12h` | Last 12 hours. Accepts `m`, `h` and `d` |
+| `grieflog 12h 6h` | From 12 hours ago to 6 hours ago |
+| `grieflog 2026-12-28T18:00 2026-12-28T22:00` | Exact range in local time |
+
+Invalid input prints the usage line and opens nothing.
+
+### 3.2 Window
+
+```text
++----------------------------------------------------------------------+
+| From [2026-12-28] [18:00:00]  To [2026-12-28] [22:00:00]      [Load] |
+| Quick: [1h] [6h] [24h] [7d]                    Times: admin's local  |
++--------------+---------------------------------------+---------------+
+| PLAYERS      |                                       | EVENTS        |
+| [x] Bjorn    |            world map                  | 20:14 Bjorn   |
+| [x] Astrid   |     trails, builds, destructions      |  destroyed    |
+| [ ] Leif     |                                       |  wood wall    |
+| [x] Builds   |                                       |  (likely)     |
+| [x] Destroyed|                                       | 20:14 ...     |
++--------------+---------------------------------------+---------------+
+| [Play] [1x 10x 60x 600x]  |--------[====O====]----------|  20:14:32  |
++----------------------------------------------------------------------+
+```
+
+0. **Date and time entry is the main control.** From and To each have a date field and a time field with seconds. Quick buttons only fill the fields in. Load asks the server for that range. An invalid value or a From later than To turns the field red and disables Load, and the typed text stays.
+1. The map shows the whole world without fog. The scroll wheel zooms and dragging pans.
+2. Each player has a color, a trail and a named marker at the current timeline position.
+3. Builds and destructions use different shapes as well as colors.
+4. The timeline has a start handle, an end handle and a playhead. Only data inside the handles is drawn.
+5. Hovering a marker shows time, piece, builder, culprit and confidence.
+6. Clicking an event in the list centers the map on it and moves the playhead there.
+7. Right-clicking the map lists everyone who came within a set radius (default 60 m), with first and last time and event counts.
+8. Escape or the close button closes the window. Game input is blocked while it's open.
+
+### 3.3 Messages
+
+| Situation | Message |
+|---|---|
+| Not in a world | Join a server first |
+| Not an admin | You're not an admin on this server |
+| Server doesn't answer in 15 seconds | No answer. Is GriefLogServerside installed on the server? |
+| Client and server protocols differ | Version mismatch, with both versions |
+| Nothing recorded | Nothing was recorded in this time range |
+| Result was cut | Too much data. Choose a shorter range |
+
+## 4. Architecture and ownership
+
+### 4.1 Engine facts (verified in source)
+
+Re-check these after each game update.
+
+| Fact | Where |
+|---|---|
+| Clients send their position every 2 seconds, whether or not it's public | Client `ZNet.SendPeriodicData` calling `SendServerSyncPlayerData` |
+| The server stores it in `peer.m_refPos` | `ZNet.RPC_ServerSyncedPlayerData` |
+| The dedicated server build parks its **own** reference position at 1,000,000. This does not touch `peer.m_refPos` | `Game.FixedUpdate`, server build only |
+| The server knows the character ID, name and platform ID | `peer.m_playerID`, `peer.m_playerName`, `m_socket.GetHostName()` |
+| Platform ID format differs: Steam sockets give a bare number, PlayFab sockets a prefixed ID | `ZSteamSocket.GetHostName`, `ZPlayFabSocket.GetHostName` |
+| New objects from a client are created inside one method | `ZDOMan.RPC_ZDOData` calling private `CreateNewZDO(ZDOID, Vector3, int)`. Data is filled in afterwards |
+| Pieces store who built them | `ZDOVars.s_creator`, matching the player ID |
+| Destroying an object sends `DestroyZDO` to everyone, including the server, with the sender | `ZDOMan.SendDestroyed`, `RPC_DestroyZDO` |
+| The object can still be read just before removal | `ZDOMan.HandleDestroyedZDO` |
+| The sender of `DestroyZDO` is the object's **owner**, not always the attacker | `ZDOMan.DestroyZDO` checks `IsOwner()` |
+| Damage or hammer removal passes through the server only if another client owns the piece | `ZNetView.InvokeRPC`, `ZRoutedRpc.RouteRPC`, `WearNTear.RPC_Damage`, `RPC_Remove` |
+| Late data can recreate a dead object, which the server destroys again | `RPC_ZDOData` with `m_deadZDOs` |
+| Admin check | `ZNet.IsAdmin(hostName)` |
+| `TextInput.IsVisible()` blocks movement, camera, menu, map and chat input, and frees the cursor | `Player.TakeInput`, `PlayerController.TakeInput`, `GameCamera.UpdateMouseCapture`, `Menu`, `Minimap`, `Chat` |
+| Biome colors and heights are available as textures | `Minimap.m_mapTexture` (public), `m_heightTexture` (private) |
+| The dedicated server ships the IMGUI module, so one DLL can load on both | `valheim_server_Data/Managed` |
+
+### 4.2 Proposed files
+
+```text
+src/GriefLogServerside/
+  Plugin.cs                  entry, picks server or client role
+  ModConfig.cs               settings
+  Logic/                     no game or Unity types, covered by tests
+    LogRecord.cs             record types, parse and format (built)
+    LogStore.cs              daily files, append, range read, retention (built)
+    PlayerDirectory.cs       player ID -> platform ID and name (built)
+    CulpritResolver.cs       attribution and confidence (built)
+    QueryCodec.cs            request, reply, compression, chunks
+    TrackBuilder.cs          thinning, gaps, position at a time
+    NearbyFinder.cs          who was within a radius
+    TimeRange.cs             command argument parsing
+    TrailRaster.cs           draws lines and markers into a pixel buffer
+  Server/
+    Recorder.cs              starts and stops recording per world (built)
+    PositionRecorder.cs      samples peers (built)
+    PieceRecorder.cs         builds, destructions and relayed hits (built)
+    Patches.cs               observe-only Harmony hooks (built)
+    QueryService.cs          admin check, background read, paced replies
+  Client/
+    GriefLogCommand.cs       console command
+    QueryClient.cs           request, reassembly, timeout
+    WorldMapTexture.cs       fog-free map image
+    ViewerWindow.cs          window, map, timeline, lists
+    InputBlock.cs            blocks game input while open
+```
+
+### 4.3 Boundaries
+
+- `Server/` never references `Minimap` or IMGUI types. `Client/` never reads log files.
+- The recorder observes only. Its patches never skip or change the original game method.
+- An exception in a recorder is caught and logged with a rate limit. It must never break the game's network handling.
+
+## 5. Data, lifecycle and failure handling
+
+### 5.1 Storage
+
+```text
+BepInEx/config/GriefLogServerside/<worldUID>/
+  players.tsv            playerID, platformID, name (last line per player wins)
+  2026-12-28.tsv         one file per UTC day, append only
+```
+
+Tab-separated text, so an admin can still read the files without the viewer. Numbers always use invariant culture. Tabs and line breaks are removed from names.
+
+| Type | Fields |
+|---|---|
+| `J` joined, `L` left | time, player ID |
+| `P` position | time, player ID, x, y, z |
+| `B` built | time, player ID, prefab, x, y, z |
+| `D` destroyed | time, culprit ID, confidence, prefab, x, y, z, builder ID, nearby player IDs |
+
+Time is Unix milliseconds in UTC.
+
+### 5.2 Position sampling
+
+- Check each peer every `PositionInterval` seconds (default 4).
+- Write when the player moved at least 2 m, or 60 seconds have passed since the last record.
+- Skip peers without a player ID or a spawned character, and positions outside the world. Before spawning, a client reports 0,0,0 or its planned spawn point.
+- Start a new trail segment after a leave, or a gap over 90 seconds. Also start one after a jump too fast to be travel, such as a portal. Never draw a line across these.
+- Dungeon interiors keep their x and z on the map. The y value is stored so the viewer can mark them as "inside".
+
+### 5.3 Attribution
+
+Record only prefabs with both `Piece` and `WearNTear`, and with a non-zero creator. World-generated ruins are skipped.
+
+| Confidence | Condition |
+|---|---|
+| `confirmed` | The server relayed a hit whose attacker is that player's character, or a hammer removal from that player, in the last 10 seconds |
+| `likely` | No relayed hit. The `DestroyZDO` sender is within 60 m and nobody else is |
+| `unclear` | Several players are nearby, or the sender is far away. All nearby players are listed |
+| `server` | The server itself destroyed the piece |
+
+- A monster, a collapse or decay can still end up as `likely`, because it happens on the nearby player's client. The tooltip says so.
+- "Owner removed own piece" is shown when builder and culprit match, so normal rebuilding is easy to filter out.
+- Ignore objects already in `m_deadZDOs`, so late data isn't logged as a new build and destruction.
+
+### 5.4 Writing and reading
+
+- Game hooks only add records to a memory queue on the main thread.
+- A background worker writes the queue every 2 seconds and on shutdown. A crash loses about 2 seconds.
+- Reads run in the background. Game objects are only touched on the main thread.
+- A damaged or half-written line is skipped and counted, never fatal.
+- If writing fails (for example, a full disk), log one error, retry later and cap the queue. The server keeps running.
+- Files older than `RetentionDays` are deleted at startup and at each UTC day change. Only files matching the exact date pattern in this mod's own folder may be deleted.
+
+### 5.5 Query protocol
+
+```text
+client -> server  GriefLogServerside_Query   protocol, request ID, from, to
+server -> client  GriefLogServerside_Reply   protocol, request ID, status, chunk n of m, bytes
+```
+
+- Registered on the direct peer connection (`ZRpc`), so the server gets identity from the socket, not from the message.
+- Replies are compressed and split into chunks of 32 KB or less. They're sent only while the peer's send queue is low, so the admin doesn't lag.
+- Trails are thinned to about 10,000 points per player per query. A shorter range gives full detail. Events are never thinned.
+- Limits: one running query per admin, a maximum range, and a maximum event count with a visible "cut" flag.
+- A new request cancels the old one. Disconnecting cancels everything.
+
+## 6. Configuration, permissions and integrations
+
+| Section | Key | Default | Side | Meaning |
+|---|---|---|---|---|
+| `General` | `Enabled` | `true` | Both | Turns the mod on or off |
+| `Recording` | `PositionInterval` | `4` | Server | Seconds between position checks, minimum 2 |
+| `Recording` | `RecordBuilds` | `true` | Server | Records placed pieces |
+| `Recording` | `RecordDestruction` | `true` | Server | Records destroyed pieces |
+| `Storage` | `RetentionDays` | `30` | Server | Days to keep. `0` keeps everything |
+| `Query` | `MaxRangeDays` | `7` | Server | Longest range in one query |
+| `Viewer` | `NearbyRadius` | `60` | Client | Radius for the right-click search, in meters |
+
+- **Permission:** the server's `adminlist.txt`. There is no separate list.
+- **CatosAntiCheat:** if it runs on the server, add `catos.grieflogserverside` to `CatosAntiCheat_AdminWhitelist.txt` and mark it as a server-side plugin clients don't need. Otherwise players may be rejected for not having it.
+
+## 7. Safety, privacy and constraints
+
+- Non-admins get a refusal and no data. Refusals are logged with a rate limit.
+- Every admin query is written to the server log with who asked and for which range, so the tool itself can't be misused unnoticed.
+- Validate every incoming value: protocol, range order, range length and chunk sizes.
+- Log files hold platform IDs and movement history. They stay on the server, expire by default and are never committed or uploaded.
+- The README tells server owners what is recorded, and suggests mentioning activity logging in their server rules.
+- Position history isn't proof on its own. The README explains the confidence levels.
+
+## 8. Verification matrix
+
+| Scenario | Expected result | Evidence |
+|---|---|---|
+| Vanilla Steam player joins and walks | Trail matches the route | |
+| Crossplay console or Xbox-app player joins and walks | Same result, correct platform ID | |
+| Player hides their map position | Still recorded | |
+| Player uses a portal, dies, relogs | Trail splits, no line across the map | |
+| Player builds 5 pieces | 5 builds, correct builder, place and time | |
+| Lone player breaks another player's wall | `likely`, correct player | |
+| Two players nearby, the non-owner breaks a wall | `confirmed` for the attacker, not the piece's owner | |
+| Two players nearby, the piece's owner breaks a wall | `unclear`, both listed | |
+| Hammer removal | Recorded with the correct player | |
+| Troll destroys a wall near a player | Not shown as `confirmed` | |
+| Crops grow, trees fall, ruins break | No events | |
+| Non-admin with the mod runs `grieflog` | Refused, no data sent | |
+| Admin joins a server without the mod | Timeout message, no errors | |
+| Server restarts | Old records load, new ones append | |
+| Server process is killed | At most about 2 seconds lost, file still readable | |
+| 24-hour query on a busy day | Loads without disconnecting or freezing the server | |
+| Window open | Character and camera don't move, cursor is free | |
+| Window closed | Controls and cursor return to normal | |
+
+## 9. Phased checklist
+
+### Phase 0: Setup
+
+- [x] Template copied and renamed to GriefLogServerside, reference DLLs in `lib/`
+- [x] Engine facts in section 4.1 read in the 1.0.32 code
+- [ ] Create the Gale profile `GriefLogServerside` with BepInExPack
+- [ ] Add the extra Unity modules (IMGUI, text rendering) to the csproj and `setup-references.ps1`
+- [x] Fill in the TODOs in `AGENTS.md`, including the observe-only rule
+- [ ] **Verify:** an empty build loads on both the client and a dedicated server without errors
+
+### Phase 1: Recording prototype (go/no-go)
+
+The riskiest part: can the server see who destroyed what?
+
+- [ ] `PositionRecorder` writes to the log (authored, needs a connected player)
+- [x] `PieceRecorder` catches builds in `RPC_ZDOData` (simulated client)
+- [x] `PieceRecorder` catches destructions with their sender in `RPC_DestroyZDO` (simulated client)
+- [x] Relayed hits and hammer removals are captured in `RouteRPC` (simulated client)
+- [ ] **Verify:** one vanilla client builds and destroys pieces, and the records match
+- [ ] **Verify:** with two clients, the attacker is separated from the piece's owner
+- [ ] **Go/no-go:** if attribution isn't reliable, correct section 5.3 before building the viewer
+
+### Phase 2: Storage
+
+- [x] `LogRecord`, `LogStore` and `PlayerDirectory` with background writing
+- [x] Daily files, retention and world separation
+- [x] `CulpritResolver` with all four confidence levels
+- [x] Clean flush on server shutdown
+- [x] Tests: round trip, broken lines, day change, range edges, retention only deletes its own files, every confidence level
+- [ ] **Verify:** tests pass, and records survive a restart and a killed process
+
+### Phase 3: Admin queries
+
+- [ ] `QueryCodec` with versioning, compression and chunks
+- [ ] `QueryService` with admin check, limits, background read and paced sending
+- [ ] `QueryClient` with reassembly, cancel and timeout
+- [ ] `grieflog` command with range parsing, printing a text summary at first
+- [ ] Tests: chunk order, missing chunk, oversized values, time parsing, thinning keeps the first and last point
+- [ ] **Verify:** an admin gets data, a non-admin is refused, and a missing server mod gives the timeout message
+
+### Phase 4: Map window
+
+- [ ] `WorldMapTexture` builds a fog-free map with water and height shading, cached per world
+- [ ] Window opens from the command, closes the console and blocks game input
+- [ ] Pan and zoom
+- [ ] Trails and named player markers, with splits at portals and relogs
+- [ ] Build and destruction markers with tooltips
+- [ ] Player and event filters
+- [ ] **Verify:** a marker placed at a known in-game position appears at the same spot as on the real map
+- [ ] **Verify:** input returns to normal after every way of closing the window
+
+### Phase 5: Timeline and investigation
+
+- [ ] Start handle, end handle and playhead
+- [ ] Play, pause and speed
+- [ ] Event list that centers the map
+- [ ] Right-click "who was here" list
+- [ ] Exact From and To date and time fields with validation, quick ranges and Load
+- [ ] Tests: position between two points, gaps, radius search edges
+- [ ] **Verify:** staged grief test. One person destroys a small base, and an admin who wasn't told finds out who and when using only the viewer
+
+### Phase 6: Hardening
+
+- [ ] Recorder errors can't break game networking
+- [ ] Measure server cost and daily file size with several players, and record the numbers here
+- [ ] Test a real crossplay client
+- [ ] Test alongside CatosAntiCheat with the whitelist entry
+- [ ] **Verify:** every row in section 8 has evidence
+
+### Phase 7: Release
+
+- [ ] README covers install, use, confidence levels and recorded data
+- [ ] CHANGELOG, manifest and icon are final
+- [ ] `scripts/package.ps1` succeeds
+- [ ] Mod is installed on the live server by the owner
+- [ ] Mod is added to catosaur.xyz (see AGENTS.md)
+
+### Evidence log
+
+- **2026-12-28, unit tests:** 11 of 11 pass, run under a comma-decimal culture.
+- **2026-12-28, isolated local dedicated server, BepInEx 5.4.23.3:** a throwaway plugin fed fake client messages into the real game methods. Lone attacker gave `likely`. Two players nearby gave `unclear`. A relayed hit and a relayed hammer removal gave `confirmed` for the attacker, not the piece's owner. A relayed monster hit gave `unclear`. Server removal gave `server`. Late data for a dead object, a piece without a creator, a tree and a carrot gave no records. This isn't proof of behavior with real clients.
+
+## 10. Open tuning points
+
+- **Sampling and retention:** 4 seconds and 30 days are starting values. Adjust after the Phase 6 measurements.
+- **Later versions:** chest access, item pickup, crops and terrain edits, Discord alerts, CSV export.
