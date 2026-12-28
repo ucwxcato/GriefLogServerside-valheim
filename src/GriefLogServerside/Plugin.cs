@@ -13,7 +13,7 @@ namespace GriefLogServerside
     {
         public const string PluginGuid = "catos.grieflogserverside";
         public const string PluginName = "Grief Log Serverside";
-        public const string PluginVersion = "0.1.0";
+        public const string PluginVersion = "0.2.0";
 
         internal static ManualLogSource Log { get; private set; }
 

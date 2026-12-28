@@ -22,6 +22,91 @@ internal static class Program
             RoundTrip(new LogRecord { Type = RecordType.Build, Time = 5, Player = 7, Prefab = "wood_wall", X = 1, Y = 2, Z = 3 });
             RoundTrip(Destroyed(5, 7, 8));
             RoundTrip(Destroyed(5));
+            RoundTrip(Took(5, 7, 1, "Coins:1:-30", "SwordIron:3:-1"));
+            LogRecord broken = Took(5, 0, 1, "Coins:1:-30");
+            broken.Confidence = Confidence.Unclear;
+            RoundTrip(broken);
+            LogRecord.TryParse(broken.Format(), out LogRecord back);
+            Check(back.IsBroken && back.Held == 100 && back.Items[0].Name == "Coins" && back.Items[0].Delta == -30, broken.Format());
+        });
+        Test("damaged chest lines are rejected", () =>
+        {
+            string good = Took(5, 7, 1, "Coins:1:-30").Format();
+            foreach (string bad in new[] { good.Substring(0, good.Length - 4), good + "\t1", good + ",", good.Replace("moved", "x"), good.Replace("Coins", "") })
+                Check(!LogRecord.TryParse(bad, out _), "accepted: " + bad);
+        });
+        Test("one visit to a chest becomes one record", () =>
+        {
+            var written = new List<LogRecord>();
+            var v = new ContainerVisits<int>(written.Add);
+            v.Change(1, Took(1000, 7, 1), Items("Coins:1", 100), Items("Coins:1", 70));
+            v.Change(1, Took(9000, 7, 1), Items("Coins:1", 70), Items("Coins:1", 20, "Wood:1", 5));
+            v.Tick(18000);
+            Check(written.Count == 0, "written too early");
+            v.Tick(19000);
+            Check(written.Count == 1 && Changes(written[0]) == "Coins:1:-80 Wood:1:5" && written[0].Held == 100, Changes(written[0]));
+            v.Tick(99000);
+            Check(written.Count == 1, "written twice");
+        });
+        Test("taking something and putting it back is no record", () =>
+        {
+            var written = new List<LogRecord>();
+            var v = new ContainerVisits<int>(written.Add);
+            v.Change(1, Took(1000, 7, 1), Items("Coins:1", 100), Items());
+            v.Change(1, Took(2000, 7, 1), Items(), Items("Coins:1", 100));
+            v.CloseAll();
+            Check(written.Count == 0, "wrote " + written.Count);
+        });
+        Test("two players at one chest stay apart", () =>
+        {
+            var written = new List<LogRecord>();
+            var v = new ContainerVisits<int>(written.Add);
+            v.Change(1, Took(1000, 7, 1), Items("Coins:1", 100), Items("Coins:1", 90));
+            v.Change(1, Took(2000, 8, 1), Items("Coins:1", 90), Items("Coins:1", 50));
+            v.CloseAll();
+            Check(written.Count == 2 && written[0].Player == 7 && Changes(written[0]) == "Coins:1:-10" && written[1].Player == 8 && Changes(written[1]) == "Coins:1:-40");
+        });
+        Test("chests: only taking from others shows by default", () =>
+        {
+            var list = new List<LogRecord> { Took(1, 7, 1, "Wood:1:-5"), Took(2, 99, 1, "Wood:1:-5"), Took(3, 8, 1, "Wood:1:50") };
+            List<ChestGroup> g = ChestSummary.Build(list, 0, 10, new ChestFilter());
+            Check(g.Count == 1 && g[0].Player == 7 && g[0].Taken == 5 && g[0].Emptied == 0, "groups " + g.Count);
+            Check(ChestSummary.Build(list, 0, 10, new ChestFilter { Deposits = true, Own = true }).Count == 3);
+        });
+        Test("chests: one row per player and base, emptied and broken counted", () =>
+        {
+            LogRecord broken = Took(9, 7, 2, "Coins:1:-100");
+            broken.Confidence = Confidence.Likely;
+            var list = new List<LogRecord> { Took(5, 7, 0, "Coins:1:-80"), Took(6, 7, 1, "Coins:1:-79"), broken, Took(7, 7, 500, "Coins:1:-1") };
+            List<ChestGroup> g = ChestSummary.Build(list, 0, 10, new ChestFilter());
+            Check(g.Count == 2 && g[0].Uses.Count == 3 && g[0].Emptied == 1 && g[0].Broken == 1 && g[0].Taken == 159 && g[0].Spilled == 100, "wrong group");
+            Check(g[0].TakenFrom == 2 && g[0].First == 5 && g[0].Last == 9 && g[1].Uses.Count == 1);
+        });
+        Test("chests: a theft tops the list among 10,000 normal visits", () =>
+        {
+            var random = new Random(3);
+            var q = new QueryBuilder(0, 1000000000);
+            for (int i = 0; i < 10000; i++)
+            {
+                int chest = random.Next(60), n = random.Next(1, 100);
+                q.Add(Took(i * 1000, random.Next(1, 9), chest, "Wood:1:" + (random.Next(2) == 0 ? n : -n)));
+            }
+            q.Add(Took(5000500, 50, 3, "IronScrap:1:-85"));
+            QueryResult r = QueryCodec.Decode(QueryCodec.Encode(q.Finish(0, _ => null)));
+            Check(r.Containers.Count == 10001 && r.Players.Exists(p => p.Id == 50), "lost records");
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            List<ChestGroup> g = ChestSummary.Build(r.Containers, 0, 1000000000, new ChestFilter());
+            Check(g[0].Player == 50 && !g[0].AlsoDeposits, "top is " + g[0].Player);
+            Check(g.Count < 60, "rows " + g.Count);
+            Console.WriteLine("     10,001 visits became " + g.Count + " rows in " + clock.ElapsedMilliseconds + " ms");
+        });
+        Test("chest records can't push out destruction", () =>
+        {
+            var q = new QueryBuilder(0, 1000000);
+            for (int i = 0; i <= QueryBuilder.MaxContainers + 5; i++) q.Add(Took(i, 7, 1, "Wood:1:-1"));
+            q.Add(Destroyed(900000));
+            QueryResult r = q.Finish(0, _ => null);
+            Check(r.Events.Count == 1 && r.EventsCutAt == 0 && r.Containers.Count == QueryBuilder.MaxContainers && r.ContainersCutAt == QueryBuilder.MaxContainers);
         });
         Test("damaged lines are rejected", () =>
         {
@@ -225,8 +310,12 @@ internal static class Program
             var data = new QueryResult();
             data.Events.Add(Destroyed(5000, 7, 8));
             AreaReport report = AreaReport.Create(data, "World", -10, 20, 60, 0, 10000);
-            string text = report.ToText(id => "P" + id, id => "Steam_" + id, p => p);
+            string text = report.ToText(id => "P" + id, id => "Steam_" + id, p => p, i => i);
             Check(text.Contains("P7 (Steam_7)") && text.Contains("likely: P7, built by P99") && text.Contains("DESTROYED (1)"), text);
+            Check(!text.Contains("Chests"), "chest lines without chest data");
+            data.Containers.Add(Took(6000, 7, 0, "Coins:1:-90", "SwordIron:3:-1"));
+            text = AreaReport.Create(data, "World", 0, 0, 60, 0, 10000).ToText(id => "P" + id, id => "Steam_" + id, p => p, i => i);
+            Check(text.Contains("took 91 items from 1 chest, emptied 1") && text.Contains("P7 took from P99's piece_chest, emptied: 90 Coins, 1 SwordIron (level 3)"), text);
             Check(AreaReport.Create(data, "World", 500, 20, 60, 0, 10000).Events.Count == 0, "event outside the area");
         });
         Test("raster draws inside and survives lines far outside", () =>
@@ -250,6 +339,22 @@ internal static class Program
         Type = RecordType.Destroy, Time = time, Player = 7, Confidence = Confidence.Likely, Prefab = "stone_wall_4x2",
         X = -10.5f, Y = 31, Z = 20, Builder = 99, Nearby = nearby
     };
+
+    /// <summary>A visit to chest number n, built by player 99, that held 100 items.</summary>
+    private static LogRecord Took(long time, long player, int n, params string[] items) => new LogRecord
+    {
+        Type = RecordType.Container, Time = time, Player = player, Prefab = "piece_chest", X = n, Y = 30, Z = 0, Builder = 99, Held = 100,
+        Items = Array.ConvertAll(items, i => ItemChange.FromKey(i.Substring(0, i.LastIndexOf(':')), int.Parse(i.Substring(i.LastIndexOf(':') + 1), CultureInfo.InvariantCulture)))
+    };
+
+    private static Dictionary<string, int> Items(params object[] pairs)
+    {
+        var d = new Dictionary<string, int>();
+        for (int i = 0; i < pairs.Length; i += 2) d[(string)pairs[i]] = (int)pairs[i + 1];
+        return d;
+    }
+
+    private static string Changes(LogRecord r) => string.Join(" ", Array.ConvertAll(r.Items, i => i.Key + ":" + i.Delta));
 
     private static LogRecord Pos(long time, float x, float z) => new LogRecord { Type = RecordType.Position, Time = time, Player = 1, X = x, Z = z };
 

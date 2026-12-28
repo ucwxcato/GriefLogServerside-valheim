@@ -60,6 +60,16 @@ namespace GriefLogServerside.Logic
                     Blend(px, py, 1f, rgb);
         }
 
+        public void Diamond(float x, float y, float half, int rgb)
+        {
+            for (int py = Math.Max(0, (int)(y - half) - 1); py <= Math.Min(Height - 1, (int)(y + half) + 1); py++)
+                for (int px = Math.Max(0, (int)(x - half) - 1); px <= Math.Min(Width - 1, (int)(x + half) + 1); px++)
+                {
+                    float cover = half + 0.5f - Math.Abs(px + 0.5f - x) - Math.Abs(py + 0.5f - y);
+                    if (cover > 0f) Blend(px, py, Math.Min(1f, cover), rgb);
+                }
+        }
+
         private void Capsule(float x0, float y0, float x1, float y1, float r, int rgb)
         {
             float pad = r + 1f;

@@ -17,6 +17,7 @@ namespace GriefLogServerside.Client
 
         private readonly MapView _map = new MapView();
         private readonly TimelineBar _timeline = new TimelineBar();
+        private readonly ChestPanel _chests = new ChestPanel();
         private ViewerData _data;
         private ZNet _world;
 
@@ -114,7 +115,7 @@ namespace GriefLogServerside.Client
                 _map.Fit(result);
             }
 
-            if (_data.Players.Count == 0 && result.Events.Count == 0) SetStatus("Nothing was recorded in this time range.", false);
+            if (_data.Players.Count == 0 && result.Events.Count == 0 && result.Containers.Count == 0) SetStatus("Nothing was recorded in this time range.", false);
             else if (result.EventsCutAt != 0) SetStatus("Too many events. Builds and destruction after " + TimeRange.Stamp(result.EventsCutAt) + " are missing. Choose a shorter range.", true);
             else SetStatus("Loaded up to " + TimeRange.Stamp(result.To) + ": " + Plural(_data.Players.Count, "player") + ", " + Plural(result.Events.Count, "event") + "."
                 + (result.DamagedLines > 0 ? " " + Plural(result.DamagedLines, "damaged log line") + " skipped." : ""), false);
@@ -362,7 +363,21 @@ namespace GriefLogServerside.Client
         {
             Theme.Box(r, Theme.Panel);
             float x = r.x + Theme.S(14), y = r.y + Theme.S(8), w = r.width - Theme.S(28);
-            GUI.Label(new Rect(x, y, w, Theme.S(28)), "Events", Theme.Heading);
+            bool chests = _data != null && _data.ChestsOpen;
+            float tab = x;
+            if (Tab(ref tab, y, "Events", !chests) && chests) ShowChests(false);
+            if (_data != null && Tab(ref tab, y, "Chests", chests) && !chests) ShowChests(true);
+            if (chests)
+            {
+                ChestUse clicked = _chests.Draw(new Rect(r.x, y + Theme.S(36), r.width, r.yMax - y - Theme.S(36)), _data, ref _hint);
+                if (_chestVersion != _data.ChestVersion)
+                {
+                    _chestVersion = _data.ChestVersion;
+                    _map.Dirty = true;
+                }
+                if (clicked != null) SelectChest(clicked);
+                return;
+            }
             if (_data == null)
             {
                 GUI.Label(new Rect(x, y + Theme.S(28), w, Theme.S(28)), "Builds and destruction are listed here", Theme.Small);
@@ -394,6 +409,40 @@ namespace GriefLogServerside.Client
             int from = Mathf.Max(0, (int)(_eventScroll.y / item)), to = Mathf.Min(count, from + (int)(view.height / item) + 2);
             for (int i = from; i < to; i++) DrawEvent(new Rect(0, i * item, inner, item), _data.Events[first + i]);
             GUI.EndScrollView();
+        }
+
+        private int _chestVersion = -1;
+
+        private static bool Tab(ref float x, float y, string text, bool active)
+        {
+            float w = Theme.Heading.CalcSize(new GUIContent(text)).x;
+            var r = new Rect(x, y, w, Theme.S(28));
+            x += w + Theme.S(18);
+            if (!active && !r.Contains(Event.current.mousePosition)) GUI.color = new Color(1, 1, 1, 0.6f);
+            GUI.Label(r, text, Theme.Heading);
+            GUI.color = Color.white;
+            if (active) Theme.Fill(new Rect(r.x, r.yMax - Theme.S(3), w, Theme.S(2)), Theme.Accent);
+            return GUI.Button(r, GUIContent.none, GUIStyle.none);
+        }
+
+        private void ShowChests(bool on)
+        {
+            GUIUtility.keyboardControl = 0;
+            _data.ChestsOpen = on;
+            _map.Dirty = true;
+        }
+
+        private void SelectChest(ChestUse chest)
+        {
+            // A second click closes the item list again.
+            bool close = _data.SelectedChest == chest;
+            _data.SelectedChest = close ? null : chest;
+            _data.ChestsRowsChanged();
+            _map.Dirty = true;
+            if (close) return;
+            _data.Playhead = Math.Min(_data.End, chest.Last);
+            _playing = false;
+            _map.Focus(chest.X, chest.Z);
         }
 
         private void DrawEvent(Rect r, LogRecord e)
@@ -467,10 +516,10 @@ namespace GriefLogServerside.Client
             float half = (w - Theme.S(8)) / 2;
             if (GUI.Button(new Rect(x, y, half, Theme.S(30)), "Copy report", Theme.Primary))
             {
-                GUIUtility.systemCopyBuffer = a.ToText(_data.Name, _data.Platform, _data.PieceName);
+                GUIUtility.systemCopyBuffer = a.ToText(_data.Name, _data.Platform, _data.PieceName, _data.ItemName);
                 SetStatus("Report copied. Paste it anywhere with Ctrl+V.", false);
             }
-            if (GUI.Button(new Rect(x + half + Theme.S(8), y, half, Theme.S(30)), "Back to events", Theme.Button))
+            if (GUI.Button(new Rect(x + half + Theme.S(8), y, half, Theme.S(30)), "Back to list", Theme.Button))
             {
                 CloseArea();
                 return;
@@ -484,7 +533,8 @@ namespace GriefLogServerside.Client
                 return;
             }
 
-            float item = Theme.S(104);
+            bool anyChests = a.Visits.Exists(q => AreaReport.ChestLine(q).Length > 0);
+            float item = Theme.S(anyChests ? 122 : 104);
             var view = new Rect(r.x + Theme.S(6), y, r.width - Theme.S(12), r.yMax - y - Theme.S(6));
             var content = new Rect(0, 0, view.width, a.Visits.Count * item);
             _areaScroll = BeginScroll(view, _areaScroll, content);
@@ -502,6 +552,9 @@ namespace GriefLogServerside.Client
                 GUI.Label(new Rect(tx, ly + Theme.S(37), tw, Theme.S(18)), when, Theme.Small);
                 GUI.Label(new Rect(tx, ly + Theme.S(55), tw, Theme.S(18)), stay, Theme.Small);
                 GUI.Label(new Rect(tx, ly + Theme.S(v.WasThere ? 73 : 55), tw, Theme.S(18)), v.Destroyed + " destroyed, " + v.Built + " built", Theme.Body);
+                string chests = AreaReport.ChestLine(v);
+                if (chests.Length > 0)
+                    GUI.Label(new Rect(tx, ly + Theme.S(v.WasThere ? 91 : 73), tw, Theme.S(18)), Theme.Fit(char.ToUpperInvariant(chests[0]) + chests.Substring(1), Theme.Small, tw), v.ChestsEmptied + v.ChestsBroken > 0 ? Theme.Bad : Theme.Small);
                 if (i > 0) Theme.Fill(new Rect(Theme.S(8), i * item, view.width - Theme.S(24), 1), Theme.Line);
             }
             GUI.EndScrollView();
@@ -569,7 +622,7 @@ namespace GriefLogServerside.Client
             GUI.Label(new Rect(r.xMax - r.width * 0.4f, r.y, r.width * 0.4f, r.height), right, Theme.SmallRight);
         }
 
-        private static Vector2 BeginScroll(Rect view, Vector2 scroll, Rect content)
+        internal static Vector2 BeginScroll(Rect view, Vector2 scroll, Rect content)
         {
             // Content is as wide as the view, and rows leave room for the thin bar themselves.
             Vector2 result = GUI.BeginScrollView(view, scroll, content, false, false, GUIStyle.none, GUIStyle.none);

@@ -15,11 +15,15 @@ namespace GriefLogServerside.Logic
         public long From, To;
         public List<Visit> Visits = new List<Visit>();
         public List<LogRecord> Events = new List<LogRecord>();
+        /// <summary>Containers of other players that someone took from or broke here.</summary>
+        public List<ChestUse> Chests = new List<ChestUse>();
 
         public static AreaReport Create(QueryResult data, string world, float x, float z, float radius, long from, long to)
         {
             var report = new AreaReport { World = world, X = x, Z = z, Radius = radius, From = from, To = to };
-            report.Visits = NearbyFinder.Find(data.Tracks, data.Events, x, z, radius, from, to);
+            List<ChestGroup> chests = ChestSummary.Build(data.Containers, from, to, new ChestFilter { Matches = r => NearbyFinder.Within(r, x, z, radius) });
+            foreach (ChestGroup g in chests) report.Chests.AddRange(g.Uses);
+            report.Visits = NearbyFinder.Find(data.Tracks, data.Events, x, z, radius, from, to, chests);
             foreach (LogRecord e in data.Events)
                 if (e.Time >= from && e.Time <= to && NearbyFinder.Within(e, x, z, radius)) report.Events.Add(e);
             return report;
@@ -36,7 +40,7 @@ namespace GriefLogServerside.Logic
             }
         }
 
-        public string ToText(Func<long, string> playerName, Func<long, string> platformId, Func<string, string> pieceName)
+        public string ToText(Func<long, string> playerName, Func<long, string> platformId, Func<string, string> pieceName, Func<string, string> itemName)
         {
             var sb = new StringBuilder();
             sb.AppendLine("GRIEF LOG REPORT");
@@ -54,6 +58,8 @@ namespace GriefLogServerside.Logic
                     sb.AppendLine("  Present:   " + TimeRange.Stamp(v.First) + " to " + TimeRange.Stamp(v.Last) + ", " + TimeRange.Duration(v.DurationMs)
                         + " in total, closest " + Number(v.Closest) + " m");
                 sb.AppendLine("  Destroyed: " + v.Destroyed + "   Built: " + v.Built);
+                string chests = ChestLine(v);
+                if (chests.Length > 0) sb.AppendLine("  Chests:    " + chests);
             }
             sb.AppendLine();
 
@@ -81,10 +87,49 @@ namespace GriefLogServerside.Logic
                 sb.AppendLine();
             }
 
+            if (Chests.Count > 0)
+            {
+                sb.AppendLine("TAKEN FROM OTHER PLAYERS' CHESTS (" + Chests.Count + ")");
+                sb.AppendLine("Taking items isn't proof of theft. Friends often share chests.");
+                for (int i = 0; i < Chests.Count && i < MaxListed; i++)
+                {
+                    ChestUse c = Chests[i];
+                    sb.Append(TimeRange.Stamp(c.First)).Append("  ").Append(c.Player != 0 ? playerName(c.Player) : "Culprit unclear");
+                    sb.Append(c.Broken ? " broke (" + c.Confidence.ToString().ToLowerInvariant() + ") " : " took from ").Append(playerName(c.Owner)).Append("'s ").Append(pieceName(c.Prefab));
+                    if (c.Emptied) sb.Append(", emptied");
+                    if (c.AlsoDeposits) sb.Append(", also stores items here");
+                    sb.Append(": ").AppendLine(ItemList(c.TakenItems, itemName));
+                }
+                if (Chests.Count > MaxListed) sb.AppendLine("... and " + (Chests.Count - MaxListed) + " more");
+                sb.AppendLine();
+            }
+
             sb.AppendLine("CONFIDENCE");
             foreach (Confidence c in new[] { Confidence.Confirmed, Confidence.Likely, Confidence.Unclear, Confidence.Server })
                 sb.AppendLine(c.ToString().ToLowerInvariant() + ": " + Explain(c));
             return sb.ToString();
+        }
+
+        /// <summary>One line about other players' containers, or empty.</summary>
+        public static string ChestLine(Visit v)
+        {
+            var parts = new List<string>();
+            if (v.ChestsTaken > 0) parts.Add("took " + v.ItemsTaken + " items from " + v.ChestsTaken + (v.ChestsTaken == 1 ? " chest" : " chests"));
+            if (v.ChestsEmptied > 0) parts.Add("emptied " + v.ChestsEmptied);
+            if (v.ChestsBroken > 0) parts.Add("broke " + v.ChestsBroken);
+            return string.Join(", ", parts);
+        }
+
+        /// <summary>"30 Coins, 1 Iron sword (level 3)". Takes the keys of <see cref="ItemChange"/>.</summary>
+        public static string ItemList(IEnumerable<KeyValuePair<string, int>> items, Func<string, string> itemName)
+        {
+            var parts = new List<string>();
+            foreach (KeyValuePair<string, int> pair in items)
+            {
+                ItemChange item = ItemChange.FromKey(pair.Key, pair.Value);
+                parts.Add(pair.Value + " " + itemName(item.Name) + (item.Quality > 1 ? " (level " + item.Quality + ")" : ""));
+            }
+            return string.Join(", ", parts);
         }
 
         private static string Number(float v) => v.ToString("0", CultureInfo.InvariantCulture);

@@ -5,14 +5,14 @@ namespace GriefLogServerside.Client
     /// <summary>Colors, text styles and small drawing helpers. Rebuilt when the screen scale changes.</summary>
     internal static class Theme
     {
-        internal const int DestroyedRgb = 0xF0625A, BuiltRgb = 0x63C98B, HaloRgb = 0x14181C;
+        internal const int DestroyedRgb = 0xF0625A, BuiltRgb = 0x63C98B, HaloRgb = 0x14181C, ChestRgb = 0xF4F6F8;
 
         internal static readonly Color Window = Rgb(0x171B20), Panel = Rgb(0x1E2329), Field = Rgb(0x12161A), Line = Rgb(0x323A43);
         internal static readonly Color Text = Rgb(0xE8EBEE), Muted = Rgb(0xA3ADB8), Accent = Rgb(0xE0AE4F), Hover = Rgb(0x2A313A), Active = Rgb(0x3A434E);
         internal static readonly Color Error = Rgb(0xFF8A80), Destroyed = Rgb(DestroyedRgb), Built = Rgb(BuiltRgb);
 
         internal static float Scale { get; private set; }
-        internal static GUIStyle Title, Heading, Body, BodyRight, Small, SmallRight, Clock, Button, Primary, Input, InputBad, Label, Center, Tip, Bad, BadRight;
+        internal static GUIStyle Title, Heading, Body, BodyRight, Small, SmallRight, Clock, Button, Primary, Input, InputBad, Search, Label, Center, Tip, Bad, BadRight;
         private static GUIStyle _box;
 
         internal static void Prepare(float scale)
@@ -41,6 +41,10 @@ namespace GriefLogServerside.Client
             Primary.fontStyle = FontStyle.Bold;
             Input = TextField(Line);
             InputBad = TextField(Error);
+            Search = TextField(Line);
+            Search.alignment = TextAnchor.MiddleLeft;
+            Search.fontSize = Body.fontSize;
+            Search.padding = new RectOffset((int)S(10), (int)S(10), 0, 0);
         }
 
         internal static float S(float value) => Mathf.Round(value * Scale);

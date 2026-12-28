@@ -19,11 +19,14 @@ namespace GriefLogServerside.Logic
         public List<PlayerInfo> Players = new List<PlayerInfo>();
         public List<Track> Tracks = new List<Track>();
         public List<LogRecord> Events = new List<LogRecord>();
+        /// <summary>Container use, in time order. It has its own limit, so it can never push out destruction.</summary>
+        public List<LogRecord> Containers = new List<LogRecord>();
+        public long ContainersCutAt;
     }
 
     public static class QueryCodec
     {
-        public const int Protocol = 1;
+        public const int Protocol = 2;
         public const int ChunkSize = 32 * 1024;
         private const int MaxChunks = 4096;
 
@@ -77,6 +80,28 @@ namespace GriefLogServerside.Logic
                         w.Write((ushort)e.Nearby.Length);
                         foreach (long id in e.Nearby) w.Write(id);
                     }
+
+                    w.Write(r.ContainersCutAt);
+                    w.Write(r.Containers.Count);
+                    foreach (LogRecord e in r.Containers)
+                    {
+                        w.Write((byte)e.Confidence);
+                        w.Write(e.Time);
+                        w.Write(e.Player);
+                        w.Write(e.Prefab);
+                        w.Write(e.X);
+                        w.Write(e.Y);
+                        w.Write(e.Z);
+                        w.Write(e.Builder);
+                        w.Write(e.Held);
+                        w.Write((ushort)e.Items.Length);
+                        foreach (ItemChange item in e.Items)
+                        {
+                            w.Write(item.Name);
+                            w.Write(item.Quality);
+                            w.Write(item.Delta);
+                        }
+                    }
                 }
                 return memory.ToArray();
             }
@@ -112,6 +137,19 @@ namespace GriefLogServerside.Logic
                     e.Nearby = new long[r.ReadUInt16()];
                     for (int i = 0; i < e.Nearby.Length; i++) e.Nearby[i] = r.ReadInt64();
                     result.Events.Add(e);
+                }
+                result.ContainersCutAt = r.ReadInt64();
+                for (int n = r.ReadInt32(); n > 0; n--)
+                {
+                    var e = new LogRecord
+                    {
+                        Type = RecordType.Container, Confidence = (Confidence)r.ReadByte(), Time = r.ReadInt64(), Player = r.ReadInt64(),
+                        Prefab = r.ReadString(), X = r.ReadSingle(), Y = r.ReadSingle(), Z = r.ReadSingle(), Builder = r.ReadInt64(), Held = r.ReadInt32()
+                    };
+                    e.Items = new ItemChange[r.ReadUInt16()];
+                    for (int i = 0; i < e.Items.Length; i++)
+                        e.Items[i] = new ItemChange { Name = r.ReadString(), Quality = r.ReadInt32(), Delta = r.ReadInt32() };
+                    result.Containers.Add(e);
                 }
                 return result;
             }
@@ -155,6 +193,7 @@ namespace GriefLogServerside.Logic
     public sealed class QueryBuilder
     {
         public const int MaxEvents = 50000;
+        public const int MaxContainers = 50000;
         private const int PointsPerPlayer = 10000;
 
         private readonly QueryResult _result;
@@ -169,7 +208,13 @@ namespace GriefLogServerside.Logic
 
         public void Add(LogRecord r)
         {
-            if (r.Type != RecordType.Build && r.Type != RecordType.Destroy) _tracks.Add(r);
+            if (r.Type == RecordType.Container)
+            {
+                if (r.Time < _result.From || _result.ContainersCutAt != 0) return;
+                if (_result.Containers.Count < MaxContainers) _result.Containers.Add(r);
+                else _result.ContainersCutAt = r.Time;
+            }
+            else if (r.Type != RecordType.Build && r.Type != RecordType.Destroy) _tracks.Add(r);
             else if (r.Time < _result.From || _result.EventsCutAt != 0) return;
             else if (_result.Events.Count < MaxEvents) _result.Events.Add(r);
             else _result.EventsCutAt = r.Time;
@@ -179,6 +224,8 @@ namespace GriefLogServerside.Logic
         {
             _result.DamagedLines = damagedLines;
             _result.Tracks = _tracks.Finish();
+            // A visit is written when it ends, so records of two overlapping visits can be swapped.
+            _result.Containers.Sort((a, b) => a.Time.CompareTo(b.Time));
             var ids = new HashSet<long>();
             foreach (Track t in _result.Tracks) ids.Add(t.Player);
             foreach (LogRecord e in _result.Events)
@@ -186,6 +233,11 @@ namespace GriefLogServerside.Logic
                 ids.Add(e.Player);
                 ids.Add(e.Builder);
                 foreach (long id in e.Nearby) ids.Add(id);
+            }
+            foreach (LogRecord e in _result.Containers)
+            {
+                ids.Add(e.Player);
+                ids.Add(e.Builder);
             }
             ids.Remove(0);
             foreach (long id in ids) _result.Players.Add(findPlayer(id) ?? new PlayerInfo { Id = id });

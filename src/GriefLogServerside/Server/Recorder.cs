@@ -24,6 +24,7 @@ namespace GriefLogServerside.Server
             if (!ReferenceEquals(_session, null) && !ReferenceEquals(_session, ZNet.instance)) Stop();
             if (Store == null && !TryStart()) return;
             Guard(PositionRecorder.Tick);
+            Guard(ContainerRecorder.Tick);
             Guard(QueryService.Tick);
         }
 
@@ -53,6 +54,7 @@ namespace GriefLogServerside.Server
         {
             if (Store != null)
             {
+                Guard(ContainerRecorder.WriteOpenVisits);
                 Guard(PositionRecorder.LeaveAll);
                 Store.Dispose();
                 Plugin.Log.LogInfo("Recording stopped and saved.");
@@ -60,6 +62,7 @@ namespace GriefLogServerside.Server
             Store = null;
             _session = null;
             PieceRecorder.Reset();
+            ContainerRecorder.Reset();
             PeerIdentity.Reset();
             QueryService.Reset();
         }

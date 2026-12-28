@@ -12,11 +12,14 @@ namespace GriefLogServerside.Logic
         public long DurationMs;
         public float Closest = float.MaxValue;
         public int Destroyed, Built;
+        /// <summary>From containers of other players.</summary>
+        public int ItemsTaken, ChestsTaken, ChestsEmptied, ChestsBroken;
     }
 
     public static class NearbyFinder
     {
-        public static List<Visit> Find(IEnumerable<Track> tracks, IEnumerable<LogRecord> events, float x, float z, float radius, long from, long to)
+        public static List<Visit> Find(IEnumerable<Track> tracks, IEnumerable<LogRecord> events, float x, float z, float radius, long from, long to,
+            IEnumerable<ChestGroup> chests = null)
         {
             var visits = new Dictionary<long, Visit>();
             foreach (Track track in tracks)
@@ -40,10 +43,24 @@ namespace GriefLogServerside.Logic
                 if (e.Type == RecordType.Destroy) v.Destroyed++; else v.Built++;
             }
 
+            if (chests != null)
+            {
+                foreach (ChestGroup g in chests)
+                {
+                    if (g.Player == 0) continue;
+                    Visit v = Get(visits, g.Player);
+                    v.ItemsTaken += g.Taken;
+                    v.ChestsTaken += g.TakenFrom;
+                    v.ChestsEmptied += g.Emptied;
+                    v.ChestsBroken += g.Broken;
+                }
+            }
+
             var result = new List<Visit>(visits.Values);
             result.Sort((p, q) =>
             {
                 int c = q.Destroyed.CompareTo(p.Destroyed);
+                if (c == 0) c = (q.ChestsEmptied + q.ChestsBroken).CompareTo(p.ChestsEmptied + p.ChestsBroken);
                 if (c == 0) c = q.DurationMs.CompareTo(p.DurationMs);
                 return c != 0 ? c : p.Player.CompareTo(q.Player);
             });

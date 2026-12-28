@@ -1,6 +1,6 @@
 # Grief Log Serverside
 
-Find out who griefed your server. The mod records where players go, what they build and which pieces get destroyed. Admins open a window with a map and a timeline to see what happened.
+Find out who griefed your server. The mod records where players go, what they build, which pieces get destroyed and what they take from chests. Admins open a window with a map and a timeline to see what happened.
 
 ![The Grief Log window with player trails on the map, a list of events and a timeline](https://raw.githubusercontent.com/ucwxcato/GriefLogServerside-valheim/main/assets/window-overview.png)
 
@@ -11,7 +11,7 @@ Find out who griefed your server. The mod records where players go, what they bu
 Regular players install nothing. Crossplay players are recorded too.
 
 1. **Server:** put `GriefLogServerside.dll` in `BepInEx/plugins/GriefLogServerside/` on the dedicated server and restart it.
-2. **Admins:** install the same mod on your own game with Gale or another Thunderstore mod manager. You must be in the server's `adminlist.txt`.
+2. **Admins:** install the same version of the mod on your own game with Gale or another Thunderstore mod manager. You must be in the server's `adminlist.txt`.
 
 Recording starts when the mod is installed. It can't show anything from before that.
 
@@ -50,11 +50,22 @@ The game doesn't always tell the server who broke a piece, so every destroyed pi
 
 Look at the whole picture before you ban someone. One "likely" wall can be a troll. Sixty in a row while the owner is offline is something else.
 
-Crops, trees, terrain and items taken from chests are not recorded.
+Crops, trees, terrain and items picked up from the ground are not recorded.
+
+## Chests
+
+The **Chests** tab shows who took items from chests, carts, ships and graves that belong to someone else. Each row is one player in one base. Click it to see the chests, then a chest to see the items.
+
+- **Emptied** means one visit took at least 80% of the items, and at least 10. These rows come first.
+- **Broke** means the chest was destroyed with items inside. The confidence levels above apply.
+- **Also deposits here** means the player stores items in the same chests, so they probably share them.
+- Tick **Deposits** or **Own chests** to see normal use too, or search for an item, player or chest.
+
+Taking something isn't proof of theft, because friends share chests. Someone who only looks inside a chest is not recorded.
 
 ## What is stored
 
-The server keeps player names, platform IDs, positions, builds and destroyed pieces in `BepInEx/config/GriefLogServerside/`. Records are deleted after 30 days by default. Every time an admin loads the log, it's noted in the server's log file. Consider telling your players that the server records activity.
+The server keeps player names, platform IDs, positions, builds, destroyed pieces and chest changes in `BepInEx/config/GriefLogServerside/`. Records are deleted after 30 days by default. Every time an admin loads the log, it's noted in the server's log file. Consider telling your players that the server records activity.
 
 ## Settings
 
@@ -66,6 +77,7 @@ The config file is `BepInEx/config/catos.grieflogserverside.cfg`. It appears aft
 | `Recording` / `PositionInterval` | `4` | Server | Seconds between position checks. Minimum 2 |
 | `Recording` / `RecordBuilds` | `true` | Server | Records placed pieces |
 | `Recording` / `RecordDestruction` | `true` | Server | Records destroyed pieces |
+| `Recording` / `RecordContainers` | `true` | Server | Records items taken from and added to chests, carts, ships and graves |
 | `Storage` / `RetentionDays` | `30` | Server | Days to keep records. `0` keeps everything |
 | `Query` / `MaxRangeDays` | `7` | Server | Longest time range an admin can load at once |
 | `Viewer` / `NearbyRadius` | `60` | Admin | Size of the right-click search, in meters |

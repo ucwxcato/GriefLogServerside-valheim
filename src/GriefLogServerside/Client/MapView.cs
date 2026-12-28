@@ -156,17 +156,30 @@ namespace GriefLogServerside.Client
                 }
             }
 
+            if (data.ChestsOpen && data.Chests.Count > 0)
+            {
+                foreach (ChestMarker m in data.ChestMarkers)
+                {
+                    if (m.First > data.Playhead) continue;
+                    float x = Rx(m.X), y = Ry(m.Z);
+                    if (x < -20 || y < -20 || x > _raster.Width + 20 || y > _raster.Height + 20) continue;
+                    _raster.Diamond(x, y, 9.5f * s, Theme.HaloRgb);
+                    _raster.Diamond(x, y, 7.5f * s, Theme.ChestRgb);
+                    if (m.Uses[0].Suspicious) _raster.Diamond(x, y, 5f * s, Theme.DestroyedRgb);
+                }
+            }
+
             if (data.Area != null)
             {
                 float r = data.Area.Radius / _metersPerPixel;
                 _raster.Ring(Rx(data.Area.X), Ry(data.Area.Z), r, 4f * s, Theme.HaloRgb);
                 _raster.Ring(Rx(data.Area.X), Ry(data.Area.Z), r, 2f * s, 0xFFFFFF);
             }
-            if (data.Selected != null)
+            if (data.ChestsOpen)
             {
-                _raster.Ring(Rx(data.Selected.X), Ry(data.Selected.Z), 12f * s, 4.5f * s, Theme.HaloRgb);
-                _raster.Ring(Rx(data.Selected.X), Ry(data.Selected.Z), 12f * s, 2.2f * s, 0xE0AE4F);
+                if (data.SelectedChest != null) PaintSelection(data.SelectedChest.X, data.SelectedChest.Z);
             }
+            else if (data.Selected != null) PaintSelection(data.Selected.X, data.Selected.Z);
 
             foreach (PlayerEntry p in data.Players)
             {
@@ -175,6 +188,12 @@ namespace GriefLogServerside.Client
                 _raster.Disc(Rx(x), Ry(z), 6.5f * s, 0xFFFFFF);
                 _raster.Disc(Rx(x), Ry(z), 4.8f * s, p.Rgb);
             }
+        }
+
+        private void PaintSelection(float x, float z)
+        {
+            _raster.Ring(Rx(x), Ry(z), 13f * Theme.Scale, 4.5f * Theme.Scale, Theme.HaloRgb);
+            _raster.Ring(Rx(x), Ry(z), 13f * Theme.Scale, 2.2f * Theme.Scale, 0xE0AE4F);
         }
 
         private void PaintTrail(Track track, long from, long to, float thickness, int rgb)
@@ -296,8 +315,29 @@ namespace GriefLogServerside.Client
                 string world = ZNet.instance != null ? ZNet.instance.GetWorldName() : "";
                 data.Area = AreaReport.Create(data.Result, world, at.x, at.y, nearbyRadius, data.Start, data.End);
             }
-            else if (e.button == 0) data.Selected = Pick(area, data, e.mousePosition);
+            else if (e.button == 0)
+            {
+                ChestMarker chest = PickChest(area, data, e.mousePosition);
+                if (chest != null) data.SelectedChest = chest.Uses[0];
+                else if (data.ChestsOpen) data.SelectedChest = null;
+                else data.Selected = Pick(area, data, e.mousePosition);
+            }
             Dirty = true;
+        }
+
+        private ChestMarker PickChest(Rect area, ViewerData data, Vector2 mouse)
+        {
+            if (!data.ChestsOpen || data.Chests.Count == 0) return null;
+            Vector2 at = ToWorld(area, mouse);
+            float best = Theme.S(10) * _metersPerPixel;
+            ChestMarker found = null;
+            foreach (ChestMarker m in data.ChestMarkers)
+            {
+                float d = Mathf.Abs(m.X - at.x) + Mathf.Abs(m.Z - at.y);
+                // A suspicious chest wins over an ordinary one in the same spot.
+                if (m.First <= data.Playhead && (d < best || found != null && d <= best && m.Uses[0].Suspicious)) { best = d; found = m; }
+            }
+            return found;
         }
 
         private LogRecord Pick(Rect area, ViewerData data, Vector2 mouse)
@@ -318,8 +358,29 @@ namespace GriefLogServerside.Client
         private void DrawTooltip(Rect area, ViewerData data)
         {
             if (Event.current.type != EventType.Repaint || GUIUtility.hotControl != 0 || !area.Contains(Event.current.mousePosition)) return;
+            ChestMarker chest = PickChest(area, data, Event.current.mousePosition);
+            if (chest != null)
+            {
+                Tooltip(area, Event.current.mousePosition, Describe(data, chest));
+                return;
+            }
             LogRecord e = Pick(area, data, Event.current.mousePosition);
             if (e != null) Tooltip(area, Event.current.mousePosition, Describe(data, e));
+        }
+
+        private static string Describe(ViewerData data, ChestMarker chest)
+        {
+            const int listed = 6;
+            string text = data.Name(chest.Uses[0].Owner) + "'s " + data.PieceName(chest.Uses[0].Prefab);
+            for (int i = 0; i < chest.Uses.Count && i < listed; i++)
+            {
+                ChestUse u = chest.Uses[i];
+                text += "\n" + (u.Player != 0 ? data.Name(u.Player) : "Culprit unclear")
+                    + (u.Broken ? " broke it with " + u.Taken + " items inside (" + u.Confidence.ToString().ToLowerInvariant() + ")"
+                        : u.Taken > 0 ? " took " + u.Taken + (u.Emptied ? " items and emptied it" : " items") : " added " + u.Added + " items");
+            }
+            if (chest.Uses.Count > listed) text += "\nand " + (chest.Uses.Count - listed) + " more";
+            return text;
         }
 
         internal static string Describe(ViewerData data, LogRecord e)

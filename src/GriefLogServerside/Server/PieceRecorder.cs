@@ -43,7 +43,7 @@ namespace GriefLogServerside.Server
 
         internal static void OnDestroyed(ZDO zdo, long sender)
         {
-            if (!ModConfig.RecordDestruction.Value || !IsPlayerPiece(zdo, out string name, out long builder)) return;
+            if (!IsPlayerPiece(zdo, out string name, out long builder)) return;
             Vector3 pos = zdo.GetPosition();
 
             var nearby = new List<long>();
@@ -65,6 +65,8 @@ namespace GriefLogServerside.Server
             }
 
             Confidence confidence = CulpritResolver.Resolve(attacker, sender == ZNet.GetUID(), senderPlayer, nearby, out long culprit);
+            ContainerRecorder.OnDestroyed(zdo, culprit, confidence);
+            if (!ModConfig.RecordDestruction.Value) return;
             Recorder.Store.Add(new LogRecord
             {
                 Type = RecordType.Destroy, Time = Recorder.Now, Player = culprit, Confidence = confidence, Prefab = name,

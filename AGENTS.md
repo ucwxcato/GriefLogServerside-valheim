@@ -1,6 +1,6 @@
 # GriefLogServerside development
 
-Records player positions, builds and destroyed pieces on a dedicated server. Admins who also install it on their client get a map and timeline viewer with the F5 command `grieflog`. Regular players install nothing.
+Records player positions, builds, destroyed pieces and chest use on a dedicated server. Admins who also install it on their client get a map and timeline viewer with the F5 command `grieflog`. Regular players install nothing.
 
 ## Source of truth
 

@@ -1,6 +1,6 @@
 # Grief Log Serverside: Development Plan
 
-> **Status:** Recording, admin queries and the map window are built. Verified with unit tests, a simulated client on a local 1.0.32 dedicated server, and the real 1.0.32 client's main menu with sample data. The owner has tested it with real players on test1, and names and trails work for a player without mods. Not yet confirmed: crossplay and the harder attribution cases in section 8. **Next:** chest log (Phase 8), incident grouping (Phase 9) and player history (Phase 10). All three are planned, not built.
+> **Status:** Recording, admin queries and the map window are built. Verified with unit tests, a simulated client on a local 1.0.32 dedicated server, and the real 1.0.32 client's main menu with sample data. The owner has tested it with real players on test1, and names and trails work for a player without mods. Not yet confirmed: crossplay and the harder attribution cases in section 8. The chest log (Phase 8) is built in 0.2.0 and tested with simulated clients and sample data, not yet with real players. **Next:** incident grouping (Phase 9) and player history (Phase 10), both planned.
 >
 > **Purpose:** Let server admins see who was where, and who built or destroyed what, between two points in time.
 >
@@ -200,7 +200,7 @@ Tab-separated text, so an admin can still read the files without the viewer. Num
 | `P` position | time, player ID, x, y, z |
 | `B` built | time, player ID, prefab, x, y, z |
 | `D` destroyed | time, culprit ID, confidence, prefab, x, y, z, builder ID, nearby player IDs |
-| `C` container (proposed) | time, player ID, `moved` or `broken`, prefab, x, y, z, builder or grave owner ID, item changes |
+| `C` container | time, player ID, `moved` or the confidence if it was broken, prefab, x, y, z, builder or grave owner ID, items held before, item changes as `name:quality:change` |
 
 Time is Unix milliseconds in UTC.
 
@@ -249,7 +249,7 @@ server -> client  GriefLogServerside_Reply   protocol, request ID, status, chunk
 - Limits: one running query per admin, a maximum range, and a maximum event count with a visible "cut" flag.
 - A new request cancels the old one. Disconnecting cancels everything.
 
-### 5.6 Chest log (planned)
+### 5.6 Chest log
 
 **Technique, proven with simulated clients:** compare `s_items` before and after `ZDO.Deserialize` while `RPC_ZDOData` runs. The difference is what changed, and the connection tells who did it.
 
@@ -292,7 +292,7 @@ server -> client  GriefLogServerside_Reply   protocol, request ID, status, chunk
 - Clicking a day or session loads that range on the map.
 - Earlier names are already kept, because `players.tsv` adds a line for each change.
 
-**Protocol:** chest records and history change the messages, so the protocol goes to 2. Server and admins must update together. The existing version mismatch message covers the rest.
+**Protocol:** chest records raised the protocol to 2, and history will raise it again. Server and admins must update together. The existing version mismatch message covers the rest.
 
 ## 6. Configuration, permissions and integrations
 
@@ -302,7 +302,7 @@ server -> client  GriefLogServerside_Reply   protocol, request ID, status, chunk
 | `Recording` | `PositionInterval` | `4` | Server | Seconds between position checks, minimum 2 |
 | `Recording` | `RecordBuilds` | `true` | Server | Records placed pieces |
 | `Recording` | `RecordDestruction` | `true` | Server | Records destroyed pieces |
-| `Recording` | `RecordContainers` (proposed) | `true` | Server | Records items taken from and added to containers |
+| `Recording` | `RecordContainers` | `true` | Server | Records items taken from and added to containers |
 | `Storage` | `RetentionDays` | `30` | Server | Days to keep. `0` keeps everything |
 | `Query` | `MaxRangeDays` | `7` | Server | Longest range in one query |
 | `Viewer` | `NearbyRadius` | `60` | Client | Radius for the right-click search, in meters |
@@ -430,17 +430,17 @@ The riskiest part: can the server see who destroyed what?
 ### Phase 8: Chest log (before release)
 
 - [x] **Go/no-go:** the server can see who changed which items, without a client mod (simulated clients, see evidence log)
-- [ ] `ContainerDiff` in `Logic/`: compares two item counts and merges one visit
-- [ ] `ContainerRecorder` and its hooks, inside `Recorder.Guard`
-- [ ] `C` record in `LogRecord`, with tests for round trip and damaged lines
-- [ ] Protocol 2 with container events
-- [ ] `ChestSummary` in `Logic/`: groups visits by player and area, marks emptied chests and players who also deposit
-- [ ] Separate query limit for chest records
-- [ ] Viewer: Chests tab with grouped, expandable rows, filters and search, following "Keeping it quiet" in section 5.6
-- [ ] One map marker per chest, shown only while the tab is open
-- [ ] One chest line per player in "Who was here" and Copy report
-- [ ] README: what is recorded, and that "took" isn't proof of theft
-- [ ] Tests: partial stack, quality, moved inside, taken and put back, broken, unreadable data
+- [x] `ContainerVisits` in `Logic/`: compares two item counts and merges one visit
+- [x] `ContainerRecorder` and its hooks, inside `Recorder.Guard`
+- [x] `C` record in `LogRecord`, with tests for round trip and damaged lines
+- [x] Protocol 2 with container events
+- [x] `ChestSummary` in `Logic/`: groups visits by player and area, marks emptied chests and players who also deposit
+- [x] Separate query limit for chest records
+- [x] Viewer: Chests tab with grouped, expandable rows, filters and search, following "Keeping it quiet" in section 5.6
+- [x] One map marker per chest, shown only while the tab is open
+- [x] One chest line per player in "Who was here" and Copy report
+- [x] README: what is recorded, and that "took" isn't proof of theft
+- [x] Tests: partial stack, quality, moved inside, taken and put back, broken, unreadable data
 - [ ] **Verify:** two real clients on test1, one without mods. All container rows in section 8 pass
 - [ ] **Verify:** a crossplay client's chest use is recorded
 - [ ] **Verify:** with 10,000 made-up normal visits and one staged theft, the theft is on the first screen of the tab, and the window stays smooth
@@ -473,8 +473,13 @@ The riskiest part: can the server see who destroyed what?
 - **2026-12-28, test1 records:** real destruction is recorded, including `likely` for a wall broken by another player. The window missed it because To stayed at the opening time. To now follows the clock until the admin sets it.
 - **2026-12-28, owner's retest on test1:** a second real player without mods now shows correctly. Platform not recorded, so this isn't crossplay proof.
 - **2026-12-28, chest probe on an isolated local 1.0.32 server:** 25 of 25 checks passed. A throwaway plugin used real chest, cart, Karve and grave objects and the game's own saving, and sent the data through `RPC_ZDOData` as two players. Adding, taking part of a stack, taking everything and item quality were correct and named the right player. Handing over, opening and moving items inside gave no event. Broken containers were told apart by their health. A full black metal chest is 486 bytes and takes about 0.03 ms to read. The clients were simulated, so real clients still need Phase 8's checks.
+- **2026-12-28, chest log 0.2.0 on an isolated local server:** the real mod wrote the right records for all chest cases in section 5.6, including graves, broken chests, a world chest and damaged contents. The older attribution, query and tracking checks still gave the same results. Clients were simulated.
+- **2026-12-28, Chests tab in the real client, main menu, sample data:** 8 of 8 click checks passed, including typing a search. 10,000 normal visits became 9 rows, with the staged theft above them. An open tab runs at the full 60 frames per second. Dragging a time handle takes about 91 ms per frame, of which 87 ms is redrawing five long trails and was there before. Checked by screenshot at 1920x1080 and 1280x720.
+- **Unit tests:** 32 of 32 pass.
 
 ## 10. Open tuning points
+
+- **Trail drawing:** redrawing five full trails takes about 87 ms at 1920x1080, so dragging and playback look choppy when zoomed out. Speed up `TrailRaster` if admins notice it.
 
 - **Sampling and retention:** 4 seconds and 30 days are starting values. Adjust after the Phase 6 measurements.
 - **Later versions:** Discord alerts, item pickup, crops and terrain edits, report export.

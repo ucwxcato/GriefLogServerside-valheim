@@ -64,6 +64,8 @@ namespace GriefLogServerside.Server
 
             Plugin.Log.LogInfo("Admin " + host + " opened the grief log for " + DateTimeOffset.FromUnixTimeMilliseconds(from).ToString("u")
                 + " to " + DateTimeOffset.FromUnixTimeMilliseconds(to).ToString("u"));
+            // Include what someone is taking right now.
+            Recorder.Guard(ContainerRecorder.WriteOpenVisits);
             Cancel(rpc);
             var job = new Job { Rpc = rpc, Request = request };
             Dictionary<long, PlayerInfo> players = Recorder.Players.Snapshot();

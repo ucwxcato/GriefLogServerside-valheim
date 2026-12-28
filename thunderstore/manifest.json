@@ -1,6 +1,6 @@
 {
   "name": "GriefLogServerside",
-  "version_number": "0.1.0",
+  "version_number": "0.2.0",
   "website_url": "",
   "description": "Find out who griefed your server. Records player movement, builds and destroyed pieces, and gives admins a map with a timeline. Server-side: players install nothing, and crossplay works.",
   "dependencies": [

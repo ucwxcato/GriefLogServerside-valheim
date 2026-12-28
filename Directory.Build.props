@@ -5,7 +5,7 @@
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <!-- Keep in step with Plugin.cs and thunderstore/manifest.json. package.ps1 checks this. -->
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Authors>Catosaur</Authors>
     <Company>Catosaur</Company>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
