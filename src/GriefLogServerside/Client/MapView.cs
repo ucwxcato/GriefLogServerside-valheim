@@ -4,60 +4,120 @@ using UnityEngine;
 
 namespace GriefLogServerside.Client
 {
+    /// <summary>What the admin clicked on the map.</summary>
+    internal sealed class MapClick
+    {
+        public bool Right;
+        public float X, Z;
+        public Case Case;
+        /// <summary>Set when one piece or one chest was hit, not a whole case.</summary>
+        public LogRecord Event;
+        public ChestUse Chest;
+    }
+
     /// <summary>The map panel: world image, trails, markers, pan, zoom, hover and picking.</summary>
     internal sealed class MapView
     {
         private const float MinMetersPerPixel = 0.05f;
-        private const float ClickSlop = 4f;
+        private const float ClickSlop = 6f;
+        // Farther out than this, a case is one numbered badge. Closer in, every piece is drawn.
+        private const float BadgeMetersPerPixel = 0.55f;
+        private const int BadgeMinimum = 5;
 
-        private static readonly int ControlHint = "GriefLogMap".GetHashCode();
+        private sealed class Badge
+        {
+            public Vector2 At;
+            public Case Case;
+        }
 
+        private readonly List<Badge> _badges = new List<Badge>();
         private TrailRaster _raster;
         private Texture2D _overlay;
         private Vector2 _center;
         private float _metersPerPixel = 20f;
-        private Vector2 _pressedAt;
-        private bool _dragged;
+        private Vector2 _pressedAt, _lastMouse;
+        private bool _dragged, _rightPressed;
         private bool _fitWorld = true;
         private QueryResult _fitTo;
-
-        internal bool Dirty = true;
-        internal string CursorText { get; private set; } = "";
+        private object _painted;
 
         internal void ShowWorld()
         {
             _fitWorld = true;
-            Dirty = true;
         }
 
         /// <summary>Frames everything in the result the next time it is drawn.</summary>
         internal void Fit(QueryResult result)
         {
             _fitTo = result;
-            Dirty = true;
         }
 
         internal void Focus(float x, float z)
         {
+            _fitWorld = false;
+            _fitTo = null;
             _center = new Vector2(x, z);
-            _metersPerPixel = Mathf.Min(_metersPerPixel, 0.5f / Theme.Scale);
-            Dirty = true;
+            _metersPerPixel = Mathf.Min(_metersPerPixel, 0.3f / Theme.Scale);
         }
 
-        internal void Draw(Rect area, ViewerData data, float nearbyRadius)
+        /// <summary>Moves or zooms out only if the circle would not fit.</summary>
+        internal void Reveal(AreaReport a)
+        {
+            if (_raster == null) return;
+            float need = a.Radius * 2.4f / Mathf.Min(_raster.Width, _raster.Height), margin = Theme.S(60);
+            float x = Rx(a.X), y = Ry(a.Z);
+            if (_metersPerPixel >= need && x > margin && y > margin && x < _raster.Width - margin && y < _raster.Height - margin) return;
+            _center = new Vector2(a.X, a.Z);
+            _metersPerPixel = Mathf.Max(_metersPerPixel, need);
+        }
+
+        private bool ShowsBadges => _metersPerPixel * Theme.Scale > BadgeMetersPerPixel;
+
+        /// <summary>Draws the map and returns a click on it, or null.</summary>
+        /// <param name="buttons">Zoom buttons, for admins without a wheel.</param>
+        /// <param name="cover">An area where something lies on top of the map.</param>
+        internal MapClick Draw(Rect area, ViewerData data, bool buttons, Rect cover = default)
         {
             ApplyFit(area);
+            var size = new Vector2(Theme.S(56), Theme.S(50));
+            var zoom = new Rect(area.xMax - size.x - Theme.S(10), area.y + Theme.S(10), size.x, 3 * size.y + 2 * Theme.S(6));
             if (Event.current.type == EventType.Repaint)
             {
                 GUI.BeginGroup(area);
                 DrawWorld(area);
                 DrawOverlay(area, data);
-                if (data != null) DrawNames(area, data);
+                if (data != null)
+                {
+                    DrawNames(area, data);
+                    DrawChests(area, data);
+                    DrawBadges(area, data);
+                }
                 DrawScaleBar(area);
                 GUI.EndGroup();
             }
-            HandleInput(area, data, nearbyRadius);
-            if (data != null) DrawTooltip(area, data);
+            if (buttons)
+            {
+                var b = new Rect(zoom.x, zoom.y, size.x, size.y);
+                if (UI.Button(b, "+")) ZoomBy(1 / 1.6f, area);
+                b.y += size.y + Theme.S(6);
+                if (UI.Button(b, "-")) ZoomBy(1.6f, area);
+                b.y += size.y + Theme.S(6);
+                if (UI.Button(b, "All") && data != null) Fit(data.Result);
+            }
+            bool over = UI.Over(area) && !cover.Contains(UI.Mouse) && !(buttons && zoom.Contains(UI.Mouse));
+            MapClick click = HandleInput(area, data, over);
+            if (data != null && over && Event.current.type == EventType.Repaint)
+            {
+                MapClick at = Hit(area, data, UI.Mouse);
+                if (at.Case != null) Tooltip(area, UI.Mouse, at.Event != null ? Describe(data, at.Event) : at.Chest != null ? Describe(data, at.Chest) : Describe(data, at.Case));
+            }
+            return click;
+        }
+
+        private void ZoomBy(float factor, Rect area)
+        {
+            float widest = 26000f / Mathf.Min(area.width, area.height);
+            _metersPerPixel = Mathf.Clamp(_metersPerPixel * factor, MinMetersPerPixel, widest);
         }
 
         private void ApplyFit(Rect area)
@@ -88,7 +148,7 @@ namespace GriefLogServerside.Client
         }
 
         // Screen space has y down, the raster and the world have it up.
-        private Vector2 ToScreen(Rect area, float x, float z) =>
+        internal Vector2 ToScreen(Rect area, float x, float z) =>
             new Vector2(area.width / 2 + (x - _center.x) / _metersPerPixel, area.height / 2 - (z - _center.y) / _metersPerPixel);
 
         private Vector2 ToWorld(Rect area, Vector2 mouse) =>
@@ -111,11 +171,13 @@ namespace GriefLogServerside.Client
                 if (_overlay != null) Object.Destroy(_overlay);
                 _overlay = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, hideFlags = HideFlags.HideAndDontSave };
                 _raster = new TrailRaster(w, h);
-                Dirty = true;
+                _painted = null;
             }
-            if (Dirty)
+            // Repainting the trails is the expensive part, so it only happens when something moved.
+            object state = data == null ? (object)0 : (data, data.Version, data.Start, data.End, data.Playhead, data.SelectedEvent, data.Area, (_center, _metersPerPixel, Theme.Scale));
+            if (!state.Equals(_painted))
             {
-                Dirty = false;
+                _painted = state;
                 _raster.Clear();
                 if (data != null) Paint(data);
                 _overlay.LoadRawTextureData(_raster.Pixels);
@@ -132,68 +194,123 @@ namespace GriefLogServerside.Client
             float s = Theme.Scale;
             foreach (PlayerEntry p in data.Players)
             {
-                if (!p.Visible || p.Track == null) continue;
+                if (!data.IsVisible(p.Id) || p.Track == null) continue;
                 // What is still to come is thin and dim, what already happened is solid.
                 PaintTrail(p.Track, data.Playhead, data.End, 1.2f * s, Dim(p.Rgb));
                 PaintTrail(p.Track, data.Start, data.Playhead, 4.6f * s, Theme.HaloRgb);
                 PaintTrail(p.Track, data.Start, data.Playhead, 2.4f * s, p.Rgb);
             }
 
-            foreach (LogRecord e in data.Events)
-            {
-                if (e.Time < data.Start || e.Time > data.Playhead) continue;
-                float x = Rx(e.X), y = Ry(e.Z);
-                if (x < -20 || y < -20 || x > _raster.Width + 20 || y > _raster.Height + 20) continue;
-                if (e.Type == RecordType.Destroy)
-                {
-                    _raster.Cross(x, y, 4.5f * s, 4.8f * s, Theme.HaloRgb);
-                    _raster.Cross(x, y, 4.5f * s, 2.4f * s, Theme.DestroyedRgb);
-                }
-                else
-                {
-                    _raster.Square(x, y, 4.5f * s, Theme.HaloRgb);
-                    _raster.Square(x, y, 3f * s, Theme.BuiltRgb);
-                }
-            }
-
-            if (data.ChestsOpen && data.Chests.Count > 0)
-            {
-                foreach (ChestMarker m in data.ChestMarkers)
-                {
-                    if (m.First > data.Playhead) continue;
-                    float x = Rx(m.X), y = Ry(m.Z);
-                    if (x < -20 || y < -20 || x > _raster.Width + 20 || y > _raster.Height + 20) continue;
-                    _raster.Diamond(x, y, 9.5f * s, Theme.HaloRgb);
-                    _raster.Diamond(x, y, 7.5f * s, Theme.ChestRgb);
-                    if (m.Uses[0].Suspicious) _raster.Diamond(x, y, 5f * s, Theme.DestroyedRgb);
-                }
-            }
+            foreach (Case c in data.Shown) if (c.Kind == CaseKind.Built) PaintEvents(c, data, s);
+            foreach (Case c in data.Shown) if (c.Kind == CaseKind.Destroyed && !HasBadge(c, data)) PaintEvents(c, data, s);
 
             if (data.Area != null)
             {
                 float r = data.Area.Radius / _metersPerPixel;
-                _raster.Ring(Rx(data.Area.X), Ry(data.Area.Z), r, 4f * s, Theme.HaloRgb);
-                _raster.Ring(Rx(data.Area.X), Ry(data.Area.Z), r, 2f * s, 0xFFFFFF);
+                _raster.Ring(Rx(data.Area.X), Ry(data.Area.Z), r, 5f * s, Theme.HaloRgb);
+                _raster.Ring(Rx(data.Area.X), Ry(data.Area.Z), r, 2.5f * s, 0xFFFFFF);
             }
-            if (data.ChestsOpen)
+            if (data.SelectedEvent != null)
             {
-                if (data.SelectedChest != null) PaintSelection(data.SelectedChest.X, data.SelectedChest.Z);
+                float x = Rx(data.SelectedEvent.X), y = Ry(data.SelectedEvent.Z);
+                _raster.Ring(x, y, 14f * s, 5f * s, Theme.HaloRgb);
+                _raster.Ring(x, y, 14f * s, 2.5f * s, 0xE0AE4F);
             }
-            else if (data.Selected != null) PaintSelection(data.Selected.X, data.Selected.Z);
 
             foreach (PlayerEntry p in data.Players)
             {
-                if (!p.Visible || p.Track == null || !p.Track.TryPositionAt(data.Playhead, out float x, out float z, out _)) continue;
+                if (!data.IsVisible(p.Id) || p.Track == null || !p.Track.TryPositionAt(data.Playhead, out float x, out float z, out _)) continue;
                 _raster.Disc(Rx(x), Ry(z), 8f * s, Theme.HaloRgb);
                 _raster.Disc(Rx(x), Ry(z), 6.5f * s, 0xFFFFFF);
                 _raster.Disc(Rx(x), Ry(z), 4.8f * s, p.Rgb);
             }
         }
 
-        private void PaintSelection(float x, float z)
+        private bool HasBadge(Case c, ViewerData data) => ShowsBadges && (c.Kind == CaseKind.Chests ? ShowsChests(c, data) : c.Kind == CaseKind.Destroyed && c.Count >= BadgeMinimum);
+
+        private static bool ShowsChests(Case c, ViewerData data) => c.Serious || data.AllChestsOnMap || c == data.Selected;
+
+        private void PaintEvents(Case c, ViewerData data, float s)
         {
-            _raster.Ring(Rx(x), Ry(z), 13f * Theme.Scale, 4.5f * Theme.Scale, Theme.HaloRgb);
-            _raster.Ring(Rx(x), Ry(z), 13f * Theme.Scale, 2.2f * Theme.Scale, 0xE0AE4F);
+            // Pieces grow a little when the map is close, so they stay easy to point at.
+            float half = Mathf.Clamp(0.8f / _metersPerPixel, 4.5f * s, 8f * s);
+            foreach (LogRecord e in c.Events)
+            {
+                if (e.Time < data.Start || e.Time > data.Playhead) continue;
+                float x = Rx(e.X), y = Ry(e.Z);
+                if (x < -20 || y < -20 || x > _raster.Width + 20 || y > _raster.Height + 20) continue;
+                if (e.Type == RecordType.Destroy)
+                {
+                    _raster.Cross(x, y, half, half * 1.07f, Theme.HaloRgb);
+                    _raster.Cross(x, y, half, half * 0.53f, Theme.DestroyedRgb);
+                }
+                else
+                {
+                    _raster.Square(x, y, half, Theme.HaloRgb);
+                    _raster.Square(x, y, half * 0.67f, Theme.BuiltRgb);
+                }
+            }
+        }
+
+        private void DrawChests(Rect area, ViewerData data)
+        {
+            if (ShowsBadges) return;
+            foreach (Case c in data.Shown)
+            {
+                if (c.Kind != CaseKind.Chests || !ShowsChests(c, data)) continue;
+                foreach (ChestUse u in c.Chests.Uses)
+                {
+                    if (u.Last < data.Start || u.First > data.Playhead) continue;
+                    Vector2 at = ToScreen(area, u.X, u.Z);
+                    if (at.x < -20 || at.y < -20 || at.x > area.width + 20 || at.y > area.height + 20) continue;
+                    if (u == data.SelectedChest) Centered(at, Theme.S(20), Theme.Circle, Theme.Accent);
+                    DrawDiamond(at, Theme.S(11), u.Suspicious);
+                }
+            }
+        }
+
+        private static void DrawDiamond(Vector2 at, float half, bool bad)
+        {
+            Centered(at, half + Theme.S(3), Theme.Diamond, Theme.Ink);
+            Centered(at, half, Theme.Diamond, Theme.Chest);
+            if (bad) Centered(at, half - Theme.S(3), Theme.Diamond, Theme.Destroyed);
+        }
+
+        private static void Centered(Vector2 at, float half, Texture2D shape, Color color) => Theme.Shape(new Rect(at.x - half, at.y - half, 2 * half, 2 * half), shape, color);
+
+        /// <summary>One numbered badge per big case. Badges that would overlap move aside, so each can be clicked.</summary>
+        private void DrawBadges(Rect area, ViewerData data)
+        {
+            _badges.Clear();
+            if (!ShowsBadges) return;
+            var cases = data.Shown.FindAll(c => HasBadge(c, data) && c.First <= data.Playhead && c.Last >= data.Start);
+            cases.Sort((a, b) => a.Serious != b.Serious ? b.Serious.CompareTo(a.Serious) : b.Count.CompareTo(a.Count));
+            foreach (Case c in cases)
+            {
+                Vector2 at = ToScreen(area, c.X, c.Z);
+                if (at.x < -40 || at.y < -40 || at.x > area.width + 40 || at.y > area.height + 40) continue;
+                for (int i = 0; i < 8; i++)
+                {
+                    Badge near = _badges.Find(b => (b.At - at).magnitude < Theme.S(37));
+                    if (near == null) break;
+                    at = near.At + new Vector2(Theme.S(38), 0);
+                }
+                _badges.Add(new Badge { At = at, Case = c });
+                float half = Theme.S(c.Serious ? 17 : 14);
+                if (c == data.Selected) Centered(at, half + Theme.S(9), Theme.Circle, Theme.Text);
+                if (c.Kind == CaseKind.Chests)
+                {
+                    Centered(at, half + Theme.S(7), Theme.Diamond, Theme.Ink);
+                    Centered(at, half + Theme.S(4), Theme.Diamond, Theme.Chest);
+                    if (c.Serious) Centered(at, half, Theme.Diamond, Theme.Destroyed);
+                }
+                else
+                {
+                    Centered(at, half + Theme.S(3), Theme.Disc, Theme.Ink);
+                    Centered(at, half, Theme.Disc, c.Serious ? Theme.Destroyed : Theme.Muted);
+                }
+                GUI.Label(new Rect(at.x - Theme.S(20), at.y - Theme.S(12), Theme.S(40), Theme.S(24)), c.Count.ToString(), Theme.Badge);
+            }
         }
 
         private void PaintTrail(Track track, long from, long to, float thickness, int rgb)
@@ -238,7 +355,7 @@ namespace GriefLogServerside.Client
         {
             foreach (PlayerEntry p in data.Players)
             {
-                if (!p.Visible || p.Track == null || !p.Track.TryPositionAt(data.Playhead, out float x, out float z, out bool inside)) continue;
+                if (!data.IsVisible(p.Id) || p.Track == null || !p.Track.TryPositionAt(data.Playhead, out float x, out float z, out bool inside)) continue;
                 Vector2 at = ToScreen(area, x, z);
                 string text = inside ? p.Name + " (inside)" : p.Name;
                 float w = Theme.Label.CalcSize(new GUIContent(text)).x + Theme.S(12), h = Theme.S(20);
@@ -263,124 +380,109 @@ namespace GriefLogServerside.Client
             GUI.Label(new Rect(x, y - Theme.S(24), Mathf.Max(w, Theme.S(60)), Theme.S(18)), meters >= 1000 ? meters / 1000 + " km" : meters + " m", Theme.Small);
         }
 
-        private void HandleInput(Rect area, ViewerData data, float nearbyRadius)
+        private MapClick HandleInput(Rect area, ViewerData data, bool over)
         {
             Event e = Event.current;
-            int id = GUIUtility.GetControlID(ControlHint, FocusType.Passive, area);
-            bool over = area.Contains(e.mousePosition);
-            if (e.type == EventType.Repaint)
+            if (over && UI.Wheel(area, out float delta))
             {
-                Vector2 at = ToWorld(area, e.mousePosition);
-                CursorText = over ? "X " + Mathf.RoundToInt(at.x) + "   Z " + Mathf.RoundToInt(at.y) : "";
+                Vector2 before = ToWorld(area, UI.Mouse);
+                ZoomBy(Mathf.Pow(1.12f, delta), area);
+                _center += before - ToWorld(area, UI.Mouse);
             }
-            switch (e.GetTypeForControl(id))
+            if (e.type == EventType.MouseDown) _rightPressed = over && e.button == 1;
+            if (over && UI.Grab(this, area))
             {
-                case EventType.ScrollWheel when over:
-                    Vector2 before = ToWorld(area, e.mousePosition);
-                    float widest = 26000f / Mathf.Min(area.width, area.height);
-                    _metersPerPixel = Mathf.Clamp(_metersPerPixel * Mathf.Pow(1.12f, Mathf.Clamp(e.delta.y, -6f, 6f)), MinMetersPerPixel, widest);
-                    _center += before - ToWorld(area, e.mousePosition);
-                    Dirty = true;
-                    e.Use();
-                    break;
-                case EventType.MouseDown when over && GUIUtility.hotControl == 0:
-                    GUI.FocusControl(null);
-                    _pressedAt = e.mousePosition;
-                    _dragged = false;
-                    GUIUtility.hotControl = id;
-                    e.Use();
-                    break;
-                case EventType.MouseDrag when GUIUtility.hotControl == id:
-                    if ((e.mousePosition - _pressedAt).magnitude > ClickSlop) _dragged = true;
-                    if (_dragged)
+                _pressedAt = _lastMouse = UI.Mouse;
+                _dragged = false;
+            }
+            else if (UI.Dragged(this))
+            {
+                if ((UI.Mouse - _pressedAt).magnitude > Theme.S(ClickSlop)) _dragged = true;
+                if (_dragged)
+                {
+                    Vector2 d = UI.Mouse - _lastMouse;
+                    _center += new Vector2(-d.x, d.y) * _metersPerPixel;
+                    _lastMouse = UI.Mouse;
+                }
+                e.Use();
+            }
+            else if (UI.Dropped(this))
+            {
+                e.Use();
+                if (!_dragged && data != null) return Hit(area, data, _pressedAt);
+            }
+            else if (e.type == EventType.MouseUp && e.button == 1 && over && _rightPressed && data != null)
+            {
+                e.Use();
+                MapClick hit = Hit(area, data, UI.Mouse);
+                hit.Right = true;
+                return hit;
+            }
+            return null;
+        }
+
+        /// <summary>The spot under the pointer, and what lies there.</summary>
+        private MapClick Hit(Rect area, ViewerData data, Vector2 mouse)
+        {
+            Vector2 at = ToWorld(area, mouse), local = mouse - area.position;
+            var found = new MapClick { X = at.x, Z = at.y };
+            if (ShowsBadges)
+            {
+                float near = Theme.S(24);
+                foreach (Badge b in _badges)
+                {
+                    float d = (b.At - local).magnitude;
+                    if (d >= near) continue;
+                    near = d;
+                    found.Case = b.Case;
+                }
+                if (found.Case != null) return found;
+            }
+            float best = Theme.S(Theme.Large ? 14 : 10) * _metersPerPixel;
+            foreach (Case c in data.Shown)
+            {
+                if (HasBadge(c, data)) continue;
+                if (c.Kind == CaseKind.Chests)
+                {
+                    if (ShowsBadges || !ShowsChests(c, data)) continue;
+                    foreach (ChestUse u in c.Chests.Uses)
                     {
-                        _center += new Vector2(-e.delta.x, e.delta.y) * _metersPerPixel;
-                        Dirty = true;
+                        if (u.Last < data.Start || u.First > data.Playhead) continue;
+                        float d = Mathf.Max(Mathf.Abs(u.X - at.x), Mathf.Abs(u.Z - at.y));
+                        if (d > best) continue;
+                        best = d;
+                        found.Case = c;
+                        found.Chest = u;
+                        found.Event = null;
                     }
-                    e.Use();
-                    break;
-                case EventType.MouseUp when GUIUtility.hotControl == id:
-                    GUIUtility.hotControl = 0;
-                    if (!_dragged && data != null) Click(area, data, e, nearbyRadius);
-                    e.Use();
-                    break;
-            }
-        }
-
-        private void Click(Rect area, ViewerData data, Event e, float nearbyRadius)
-        {
-            if (e.button == 1)
-            {
-                Vector2 at = ToWorld(area, e.mousePosition);
-                string world = ZNet.instance != null ? ZNet.instance.GetWorldName() : "";
-                data.Area = AreaReport.Create(data.Result, world, at.x, at.y, nearbyRadius, data.Start, data.End);
-            }
-            else if (e.button == 0)
-            {
-                ChestMarker chest = PickChest(area, data, e.mousePosition);
-                if (chest != null) data.SelectedChest = chest.Uses[0];
-                else if (data.ChestsOpen) data.SelectedChest = null;
-                else data.Selected = Pick(area, data, e.mousePosition);
-            }
-            Dirty = true;
-        }
-
-        private ChestMarker PickChest(Rect area, ViewerData data, Vector2 mouse)
-        {
-            if (!data.ChestsOpen || data.Chests.Count == 0) return null;
-            Vector2 at = ToWorld(area, mouse);
-            float best = Theme.S(10) * _metersPerPixel;
-            ChestMarker found = null;
-            foreach (ChestMarker m in data.ChestMarkers)
-            {
-                float d = Mathf.Abs(m.X - at.x) + Mathf.Abs(m.Z - at.y);
-                // A suspicious chest wins over an ordinary one in the same spot.
-                if (m.First <= data.Playhead && (d < best || found != null && d <= best && m.Uses[0].Suspicious)) { best = d; found = m; }
+                    continue;
+                }
+                foreach (LogRecord e in c.Events)
+                {
+                    if (e.Time < data.Start || e.Time > data.Playhead) continue;
+                    float d = Mathf.Max(Mathf.Abs(e.X - at.x), Mathf.Abs(e.Z - at.y));
+                    // Destruction wins over the build underneath it.
+                    if (d > best || d == best && e.Type != RecordType.Destroy) continue;
+                    best = d;
+                    found.Case = c;
+                    found.Event = e;
+                    found.Chest = null;
+                }
             }
             return found;
         }
 
-        private LogRecord Pick(Rect area, ViewerData data, Vector2 mouse)
+        internal static string Describe(ViewerData data, Case c)
         {
-            Vector2 at = ToWorld(area, mouse);
-            float best = Theme.S(9) * _metersPerPixel;
-            LogRecord found = null;
-            foreach (LogRecord e in data.Events)
-            {
-                if (e.Time < data.Start || e.Time > data.Playhead) continue;
-                float d = Mathf.Max(Mathf.Abs(e.X - at.x), Mathf.Abs(e.Z - at.y));
-                // Destruction wins over the build underneath it.
-                if (d < best || (found != null && d <= best && e.Type == RecordType.Destroy)) { best = d; found = e; }
-            }
-            return found;
+            string text = data.Title(c) + "\n" + TimeRange.Stamp(c.First) + (c.Last > c.First ? " to " + TimeRange.Clock(c.Last) : ""), sure = c.Certainty(data.Name);
+            return sure.Length > 0 ? text + "\n" + sure : text;
         }
 
-        private void DrawTooltip(Rect area, ViewerData data)
+        private static string Describe(ViewerData data, ChestUse u)
         {
-            if (Event.current.type != EventType.Repaint || GUIUtility.hotControl != 0 || !area.Contains(Event.current.mousePosition)) return;
-            ChestMarker chest = PickChest(area, data, Event.current.mousePosition);
-            if (chest != null)
-            {
-                Tooltip(area, Event.current.mousePosition, Describe(data, chest));
-                return;
-            }
-            LogRecord e = Pick(area, data, Event.current.mousePosition);
-            if (e != null) Tooltip(area, Event.current.mousePosition, Describe(data, e));
-        }
-
-        private static string Describe(ViewerData data, ChestMarker chest)
-        {
-            const int listed = 6;
-            string text = data.Name(chest.Uses[0].Owner) + "'s " + data.PieceName(chest.Uses[0].Prefab);
-            for (int i = 0; i < chest.Uses.Count && i < listed; i++)
-            {
-                ChestUse u = chest.Uses[i];
-                text += "\n" + (u.Player != 0 ? data.Name(u.Player) : "Culprit unclear")
-                    + (u.Broken ? " broke it with " + u.Taken + " items inside (" + u.Confidence.ToString().ToLowerInvariant() + ")"
-                        : u.Taken > 0 ? " took " + u.Taken + (u.Emptied ? " items and emptied it" : " items") : " added " + u.Added + " items");
-            }
-            if (chest.Uses.Count > listed) text += "\nand " + (chest.Uses.Count - listed) + " more";
-            return text;
+            string text = data.ChestName(u) + "\n" + TimeRange.Stamp(u.First) + "\n" + (u.Player != 0 ? data.Name(u.Player) : "Culprit unclear");
+            return text + (u.Broken ? " broke it (" + u.Confidence.ToString().ToLowerInvariant() + "). It held " : u.Emptied ? " emptied it: " : u.Taken > 0 ? " took " : " added ")
+                + AreaReport.ItemList(u.TakenItems.Count > 0 ? u.TakenItems : u.AddedItems, data.ItemName);
         }
 
         internal static string Describe(ViewerData data, LogRecord e)

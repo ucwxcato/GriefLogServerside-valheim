@@ -57,7 +57,7 @@ namespace GriefLogServerside.Logic
                 if (v.WasThere)
                     sb.AppendLine("  Present:   " + TimeRange.Stamp(v.First) + " to " + TimeRange.Stamp(v.Last) + ", " + TimeRange.Duration(v.DurationMs)
                         + " in total, closest " + Number(v.Closest) + " m");
-                sb.AppendLine("  Destroyed: " + v.Destroyed + "   Built: " + v.Built);
+                sb.AppendLine("  Destroyed: " + v.Destroyed + (v.Destroyed > 0 ? " (" + v.Confirmed + " confirmed)" : "") + "   Built: " + v.Built);
                 string chests = ChestLine(v);
                 if (chests.Length > 0) sb.AppendLine("  Chests:    " + chests);
             }
@@ -123,6 +123,21 @@ namespace GriefLogServerside.Logic
             foreach (Confidence c in new[] { Confidence.Confirmed, Confidence.Likely, Confidence.Unclear, Confidence.Server })
                 sb.AppendLine(c.ToString().ToLowerInvariant() + ": " + Explain(c));
             return sb.ToString();
+        }
+
+        /// <summary>Pieces destroyed here that the server can't pin on anyone.</summary>
+        public int Unclear => Events.FindAll(e => e.Type == RecordType.Destroy && e.Confidence == Confidence.Unclear).Count;
+
+        /// <summary>"Destroyed 62 (41 confirmed), emptied 2". What one player did here.</summary>
+        public static string ActionLine(Visit v)
+        {
+            var parts = new List<string>();
+            if (v.Destroyed > 0) parts.Add("destroyed " + v.Destroyed + (v.Confirmed == v.Destroyed ? "" : v.Confirmed > 0 ? " (" + v.Confirmed + " confirmed)" : " (likely)"));
+            if (v.Built > 0) parts.Add("built " + v.Built);
+            string chests = ChestLine(v);
+            if (chests.Length > 0) parts.Add(chests);
+            string text = string.Join(", ", parts);
+            return text.Length > 0 ? char.ToUpperInvariant(text[0]) + text.Substring(1) : "Did nothing that is recorded";
         }
 
         /// <summary>One line about other players' containers, or empty.</summary>

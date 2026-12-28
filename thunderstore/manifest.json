@@ -1,6 +1,6 @@
 {
   "name": "GriefLogServerside",
-  "version_number": "1.0.0",
+  "version_number": "1.1.0",
   "website_url": "https://github.com/ucwxcato/GriefLogServerside-valheim",
   "description": "Find out who griefed your server. Works on crossplay servers, and players install nothing. Records movement, builds, destroyed pieces and items taken from chests, and gives admins a map with a timeline.",
   "dependencies": [

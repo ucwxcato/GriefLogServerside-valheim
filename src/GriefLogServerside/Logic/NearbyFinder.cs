@@ -12,6 +12,8 @@ namespace GriefLogServerside.Logic
         public long DurationMs;
         public float Closest = float.MaxValue;
         public int Destroyed, Built;
+        /// <summary>How many of the destroyed pieces the server saw this player hit.</summary>
+        public int Confirmed;
         /// <summary>From containers of other players.</summary>
         public int ItemsTaken, ChestsTaken, ChestsEmptied, ChestsBroken;
     }
@@ -24,16 +26,7 @@ namespace GriefLogServerside.Logic
             var visits = new Dictionary<long, Visit>();
             foreach (Track track in tracks)
             {
-                List<TrackPoint> pts = track.Points;
-                for (int i = 0; i < pts.Count; i++)
-                {
-                    TrackPoint a = pts[i];
-                    bool joined = i + 1 < pts.Count && !pts[i + 1].IsStart;
-                    TrackPoint b = joined ? pts[i + 1] : a;
-                    if (b.Time < from || a.Time > to) continue;
-                    if (Clip(a, b, x, z, radius, from, to, out long enter, out long leave, out float closest))
-                        AddPresence(Get(visits, track.Player), enter, leave, closest);
-                }
+                Walk(track, x, z, radius, from, to, (enter, leave, closest) => AddPresence(Get(visits, track.Player), enter, leave, closest));
             }
 
             foreach (LogRecord e in events)
@@ -41,6 +34,7 @@ namespace GriefLogServerside.Logic
                 if (e.Player == 0 || e.Time < from || e.Time > to || !Within(e, x, z, radius)) continue;
                 Visit v = Get(visits, e.Player);
                 if (e.Type == RecordType.Destroy) v.Destroyed++; else v.Built++;
+                if (e.Confidence == Confidence.Confirmed) v.Confirmed++;
             }
 
             if (chests != null)
@@ -65,6 +59,32 @@ namespace GriefLogServerside.Logic
                 return c != 0 ? c : p.Player.CompareTo(q.Player);
             });
             return result;
+        }
+
+        /// <summary>When the player was inside the circle. Stretches that touch are joined.</summary>
+        public static List<KeyValuePair<long, long>> Spans(Track track, float x, float z, float radius, long from, long to)
+        {
+            var spans = new List<KeyValuePair<long, long>>();
+            Walk(track, x, z, radius, from, to, (enter, leave, closest) =>
+            {
+                int last = spans.Count - 1;
+                if (last >= 0 && enter - spans[last].Value <= 1000) spans[last] = new KeyValuePair<long, long>(spans[last].Key, Math.Max(leave, spans[last].Value));
+                else spans.Add(new KeyValuePair<long, long>(enter, leave));
+            });
+            return spans;
+        }
+
+        private static void Walk(Track track, float x, float z, float radius, long from, long to, Action<long, long, float> inside)
+        {
+            List<TrackPoint> pts = track.Points;
+            for (int i = 0; i < pts.Count; i++)
+            {
+                TrackPoint a = pts[i];
+                bool joined = i + 1 < pts.Count && !pts[i + 1].IsStart;
+                TrackPoint b = joined ? pts[i + 1] : a;
+                if (b.Time < from || a.Time > to) continue;
+                if (Clip(a, b, x, z, radius, from, to, out long enter, out long leave, out float closest)) inside(enter, leave, closest);
+            }
         }
 
         public static bool Within(LogRecord e, float x, float z, float radius)

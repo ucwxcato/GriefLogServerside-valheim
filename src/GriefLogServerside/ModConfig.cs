@@ -22,7 +22,7 @@ namespace GriefLogServerside
             RecordContainers = config.Bind("Recording", "RecordContainers", true, "Server only. Records items taken from and added to chests, carts, ships and graves.");
             RetentionDays = config.Bind("Storage", "RetentionDays", 30, "Server only. Days to keep records. 0 keeps everything. Restart after changing it.");
             MaxRangeDays = config.Bind("Query", "MaxRangeDays", 7, "Server only. Longest time range an admin can load at once.");
-            NearbyRadius = config.Bind("Viewer", "NearbyRadius", 60f, "Admin client only. Radius in meters for the right-click \"who was here\" search.");
+            NearbyRadius = config.Bind("Viewer", "NearbyRadius", 60f, "Admin client only. Starting size of the \"Who was here?\" circle, in meters. You can change it in the window too.");
         }
     }
 }

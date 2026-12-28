@@ -4,7 +4,7 @@
 
 The mod records where players go, what they build, which pieces get destroyed and what they take from chests. Admins open a window with a map and a timeline to see what happened.
 
-![The Grief Log window with player trails on the map, a list of events and a timeline](https://raw.githubusercontent.com/ucwxcato/GriefLogServerside-valheim/main/assets/window-overview.png)
+![Side tabs: player trails on the map, a list of events and a timeline](https://raw.githubusercontent.com/ucwxcato/GriefLogServerside-valheim/main/assets/window-overview.png)
 
 *The screenshots use made-up players and events.*
 
@@ -23,22 +23,43 @@ Press F5 and type `grieflog`. The console must be enabled in the game's settings
 
 | Command | Opens |
 |---|---|
-| `grieflog` | The window, ready for you to enter dates and times |
+| `grieflog` | The window. Side tabs and Player lanes start with the last 6 hours, Guided asks you for the time |
 | `grieflog 12h` | The last 12 hours. Also takes minutes (`30m`) and days (`2d`) |
 | `grieflog 12h 6h` | From 12 hours ago to 6 hours ago |
 | `grieflog 2026-12-28T18:00 2026-12-28T22:00` | An exact range |
 
-In the window:
+First you choose a view. You can switch at any time with the buttons at the top, and the event or place you have open comes along.
 
-- Enter From and To, then press **Load**. Times are your own local time.
-- While **Now** is on, To follows the clock. Press Load again to fetch the latest events. Typing an end time turns it off.
-- Scroll to zoom and drag to move the map.
-- **Right-click a spot** to see who was there, when, and what they did. **Copy report** puts it on your clipboard as text.
-- Drag the timeline or press **Play** to watch what happened. The white handles narrow the time range.
-- Click an event to jump to that place and moment.
-- A burst of building or destruction by one player is one row, such as "Destroyed 62 of Astrid's pieces". Click it to see every piece. Its confidence is the lowest one in the group. Untick **Group** for the plain list.
+![The question "Which view do you want?" with Side tabs, Guided and Player lanes](https://raw.githubusercontent.com/ucwxcato/GriefLogServerside-valheim/main/assets/window-chooser.png)
+
+| View | Good for | Controls |
+|---|---|---|
+| **Side tabs** | Looking around on the map with a list next to it | Left click only. Made to work on Steam Deck |
+| **Guided** | Admins who are new to this. It asks what happened, when and to whom, then shows the matching cases one by one | Left click only. Made to work on Steam Deck |
+| **Player lanes** | Seeing everything on one screen, with a timeline for each player | PC only. Uses the scroll wheel, right-click and hovering |
+
+### Side tabs and Guided
+
+- Drag to move the map. Use **+**, **-** and **All** to zoom, or a scroll wheel if you have one.
+- A number on the map is one event with that many pieces or chests. Red ones are worth a look first.
+- In Side tabs, click the map for a menu: open the event, zoom in, or ask **Who was here?** The answer shows who was there, when, and what they did. **-** and **+** change the size of the circle, and **Copy report** puts it on your clipboard as text.
+- Press **Play** to watch what happened, or drag the timeline. The white handles narrow the time range.
+- Click the time at the top left to choose another one. Times are your own local time.
+- A burst of building or destruction by one player is one row, such as "Bjorn probably destroyed 62 of Astrid's pieces". Click it to see every piece. Its confidence is the lowest one in the group.
+- Untick **Rebuilding** to hide players destroying their own pieces.
 
 ![Who was here: the players near a destroyed building, with what each one built and destroyed](https://raw.githubusercontent.com/ucwxcato/GriefLogServerside-valheim/main/assets/window-who-was-here.png)
+
+![Guided: one case with its pieces, the certainty and the map](https://raw.githubusercontent.com/ucwxcato/GriefLogServerside-valheim/main/assets/window-guided.png)
+
+### Player lanes
+
+- Scroll on the lanes to zoom in on a moment. Hold Shift and scroll to move in time.
+- Click a block to open that event, or anywhere else to move to that time.
+- **Right-click the map** to see who was there. The lanes light up for the time each player was inside the circle.
+- Space plays and pauses. The left and right arrow keys go to the previous and next event.
+
+![Player lanes: events, map and details above one lane of time per player](https://raw.githubusercontent.com/ucwxcato/GriefLogServerside-valheim/main/assets/window-lanes.png)
 
 ## How sure is it?
 
@@ -57,16 +78,16 @@ Crops, trees, terrain and items picked up from the ground are not recorded.
 
 ## Chests
 
-The **Chests** tab shows who took items from chests, carts, ships and graves that belong to someone else. Each row is one player in one base. Click it to see the chests, then a chest to see the items.
+The **Chests** tab in Side tabs shows who took items from chests, carts, ships and graves that belong to someone else. Each row is one player in one base. Click it to see the chests, then a chest to see the items.
 
 - **Emptied** means one visit took at least 80% of the items, and at least 10. These rows come first.
 - **Broke** means the chest was destroyed with items inside. The confidence levels above apply.
-- **Also deposits here** means the player stores items in the same chests, so they probably share them.
+- **Also stores items here** means the player stores items in the same chests, so they probably share them.
 - Tick **Deposits** or **Own chests** to see normal use too, or search for an item, player or chest.
 
 ![The Chests tab, with a player who emptied two chests at the top](https://raw.githubusercontent.com/ucwxcato/GriefLogServerside-valheim/main/assets/window-chests.png)
 
-Taking something isn't proof of theft, because friends share chests. Someone who only looks inside a chest is not recorded.
+Taking something isn't proof of theft, because friends share chests. Someone who only looks inside a chest is not recorded. Guided shows the same events under **Items are missing**, and Player lanes shows them as white blocks.
 
 ## What is stored
 
@@ -85,4 +106,4 @@ The config file is `BepInEx/config/catos.grieflogserverside.cfg`. It appears aft
 | `Recording` / `RecordContainers` | `true` | Server | Records items taken from and added to chests, carts, ships and graves |
 | `Storage` / `RetentionDays` | `30` | Server | Days to keep records. `0` keeps everything |
 | `Query` / `MaxRangeDays` | `7` | Server | Longest time range an admin can load at once |
-| `Viewer` / `NearbyRadius` | `60` | Admin | Size of the right-click search, in meters |
+| `Viewer` / `NearbyRadius` | `60` | Admin | Starting size of the "Who was here?" circle, in meters. You can change it in the window too |

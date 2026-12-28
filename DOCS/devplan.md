@@ -1,6 +1,6 @@
 # Grief Log Serverside: Development Plan
 
-> **Status:** Recording, admin queries and the map window are built. Verified with unit tests, a simulated client on a local 1.0.32 dedicated server, and the real 1.0.32 client's main menu with sample data. The owner has tested it with real players on test1, and names and trails work for a player without mods. Not yet confirmed: crossplay and the harder attribution cases in section 8. The chest log (Phase 8) is built in 0.2.0 and tested with simulated clients and sample data, not yet with real players. Incident grouping (Phase 9) is built and tested with sample data. **Next:** player history (Phase 10), planned.
+> **Status:** Recording, admin queries and the map window are built. Verified with unit tests, a simulated client on a local 1.0.32 dedicated server, and the real 1.0.32 client's main menu with sample data. The owner has tested it with real players on test1, and names and trails work for a player without mods. Not yet confirmed: crossplay and the harder attribution cases in section 8. The chest log (Phase 8) is built in 0.2.0 and tested with simulated clients and sample data, not yet with real players. Incident grouping (Phase 9) is built and tested with sample data. The three views (Phase 11) are built and tested in the real client's main menu with sample data, not yet with a real server or on a Steam Deck. **Next:** player history (Phase 10), planned.
 >
 > **Purpose:** Let server admins see who was where, and who built or destroyed what, between two points in time.
 >
@@ -20,7 +20,7 @@ Complete when:
 
 ```text
 server records -> base is destroyed -> admin runs grieflog -> map shows trails and events
--> admin right-clicks the base -> list of who was there, when, and what they built or destroyed
+-> admin asks "Who was here?" at the base -> list of who was there, when, and what they built or destroyed
 ```
 
 ## 1. Locked decisions
@@ -70,7 +70,7 @@ The F5 console must be enabled in the game's settings or with the `-console` lau
 
 | Command | Result |
 |---|---|
-| `grieflog` | Opens the window with the last 2 hours filled in. The admin sets the exact dates and times there |
+| `grieflog` | Asks which view to use. Side tabs and Player lanes then load the last 6 hours, Guided asks for the time |
 | `grieflog 12h` | Last 12 hours. Accepts `m`, `h` and `d` |
 | `grieflog 12h 6h` | From 12 hours ago to 6 hours ago |
 | `grieflog 2026-12-28T18:00 2026-12-28T22:00` | Exact range in local time |
@@ -79,31 +79,24 @@ Invalid input prints the usage line and opens nothing.
 
 ### 3.2 Window
 
-```text
-+----------------------------------------------------------------------+
-| From [2026-12-28] [18:00:00]  To [2026-12-28] [22:00:00]      [Load] |
-| Quick: [1h] [6h] [24h] [7d]                    Times: admin's local  |
-+--------------+---------------------------------------+---------------+
-| PLAYERS      |                                       | EVENTS        |
-| [x] Bjorn    |            world map                  | 20:14 Bjorn   |
-| [x] Astrid   |     trails, builds, destructions      |  destroyed    |
-| [ ] Leif     |                                       |  wood wall    |
-| [x] Builds   |                                       |  (likely)     |
-| [x] Destroyed|                                       | 20:14 ...     |
-+--------------+---------------------------------------+---------------+
-| [Play] [1x 10x 60x 600x]  |--------[====O====]----------|  20:14:32  |
-+----------------------------------------------------------------------+
-```
+The window first asks **"Which view do you want?"**. Buttons at the top switch views at any time. The loaded time, an open event and a picked place come along.
 
-0. **Date and time entry is the main control.** From and To each have a date field and a time field with seconds. Quick buttons only fill the fields in. Load asks the server for that range. An invalid value or a From later than To turns the field red and disables Load, and the typed text stays.
-1. The map shows the whole world without fog. The scroll wheel zooms and dragging pans.
-2. Each player has a color, a trail and a named marker at the current timeline position.
-3. Builds and destructions use different shapes as well as colors.
-4. The timeline has a start handle, an end handle and a playhead. Only data inside the handles is drawn.
-5. Hovering a marker shows time, piece, builder, culprit and confidence.
-6. Clicking an event in the list centers the map on it and moves the playhead there.
-7. Right-clicking the map lists everyone who came within a set radius (default 60 m), with first and last time and event counts.
-8. Escape or the close button closes the window. Game input is blocked while it's open.
+| View | For | Layout |
+|---|---|---|
+| Side tabs | Everyone, including Steam Deck | Map left, one panel with Events, Chests, Players and Place, timeline below. Clicking the map opens a menu |
+| Guided | Admins new to this, including Steam Deck | When, what, who, then the matching cases one by one |
+| Player lanes | PC only | Events, map and details side by side, with one lane of time per player below |
+
+Rules for all views:
+
+1. **Side tabs and Guided work with left click only.** Valheim on Steam Deck has no right-click. A wheel or right-click may only be a shortcut there. Text and buttons keep their full size at 1280x800.
+2. Player lanes may need the wheel, right-click and hovering. It can't be chosen on a Steam Deck (`Settings.IsSteamRunningOnSteamDeck`).
+3. The map shows the whole world without fog. Far out, a case with 5 or more pieces is one numbered badge. Close in, every piece is drawn.
+4. Each player has a color, a trail and a named marker at the current timeline position. Builds and destruction differ in shape as well as color.
+5. Every event is a sentence with its certainty, such as "Bjorn probably destroyed 62 of Astrid's pieces". Only `confirmed` leaves out "probably".
+6. "Who was here?" lists everyone who came within a circle (default 60 m, adjustable), with first and last time and what they did.
+7. Times can be a quick range or exact From and To values, set with buttons or typed. An invalid value can't be loaded.
+8. Escape goes back one step, then closes the window. Game input is blocked while it's open.
 
 ### 3.3 Messages
 
@@ -161,6 +154,7 @@ src/GriefLogServerside/
     TrackBuilder.cs          thinning, gaps, position at a time
     NearbyFinder.cs          who was within a radius
     TimeRange.cs             command argument parsing
+    Case.cs                  one event or burst, with its title and certainty
     TrailRaster.cs           draws lines and markers into a pixel buffer
   Server/
     Recorder.cs              starts and stops recording per world (built)
@@ -172,7 +166,12 @@ src/GriefLogServerside/
     GriefLogCommand.cs       console command
     QueryClient.cs           request, reassembly, timeout
     WorldMapTexture.cs       fog-free map image
-    ViewerWindow.cs          window, map, timeline, lists
+    ViewerWindow.cs          open state, view chooser, loading, playback, shared actions
+    View.cs                  base of the views, shared lists
+    SideTabsView.cs, GuidedView.cs, LanesView.cs
+    MapView.cs, TimelineBar.cs, TimePicker.cs
+    ViewerData.cs            loaded data, filters, selection
+    UI.cs, Theme.cs          controls and looks
     InputBlock.cs            blocks game input while open
 ```
 
@@ -266,12 +265,12 @@ server -> client  GriefLogServerside_Reply   protocol, request ID, status, chunk
 
 **Keeping it quiet.** A busy server has thousands of normal chest visits, so the viewer must work with that many:
 
-- Chest activity gets its own **Chests** tab. It never appears in the main event list, which stays about builds and destruction.
+- In Side tabs, chest activity gets its own **Chests** tab and never appears in the event list. Player lanes has a Chests filter.
 - The tab opens on **Took from others** only. Deposits and people using their own chests are off until the admin turns them on.
 - One row per player and base area (chests within 30 m), not per visit: "Bjorn took from 6 chests, 20:14 to 20:19, emptied 4". Expanding shows chests, then items.
 - Rows that emptied chests come first. A chest counts as emptied when a visit removed at least 80% of its items, and at least 10 items. All these numbers are starting values.
 - A player who has also put items into that chest within the loaded range is marked "also deposits here" and sorted lower. They're never hidden, because a member of the group can steal too.
-- The map shows one marker per chest, not per visit, and only while the tab is open. The timeline has no chest marks otherwise.
+- The map shows one marker per chest, not per visit. Emptied and broken chests always show. The rest show only in the Chests tab, or in Player lanes.
 - A search box filters by item, player or chest.
 - "Who was here" shows one chest line per player.
 - Chest records have their own limit in a query, so they can never push out destruction records. If they're cut, the tab says so.
@@ -306,7 +305,7 @@ server -> client  GriefLogServerside_Reply   protocol, request ID, status, chunk
 | `Recording` | `RecordContainers` | `true` | Server | Records items taken from and added to containers |
 | `Storage` | `RetentionDays` | `30` | Server | Days to keep. `0` keeps everything |
 | `Query` | `MaxRangeDays` | `7` | Server | Longest range in one query |
-| `Viewer` | `NearbyRadius` | `60` | Client | Radius for the right-click search, in meters |
+| `Viewer` | `NearbyRadius` | `60` | Client | Starting radius for "Who was here?", in meters |
 
 - **Permission:** the server's `adminlist.txt`. There is no separate list.
 - **CatosAntiCheat:** if it runs on the server, add `catos.grieflogserverside` to `CatosAntiCheat_AdminWhitelist.txt` and mark it as a server-side plugin clients don't need. Otherwise players may be rejected for not having it.
@@ -449,7 +448,7 @@ The riskiest part: can the server see who destroyed what?
 ### Phase 9: Incident grouping
 
 - [x] `IncidentBuilder` in `Logic/`, with tests for gaps, distance, mixed confidence and own pieces
-- [x] Grouped, expandable rows in the event list, with a switch back to the plain list
+- [x] Grouped rows in the event list. The switch back to a plain list was removed in Phase 11, because opening a row shows every piece
 - [x] Click opens the group, centers the map and moves the playhead
 - [x] Copy report lists incidents before single events
 - [ ] **Verify:** a staged raid shows as one incident with the right times
@@ -462,6 +461,16 @@ The riskiest part: can the server see who destroyed what?
 - [ ] Clicking a day or session loads it
 - [ ] Measure the time to read 30 busy days, and record it here
 - [ ] **Verify:** totals match the log files for a real player, and a non-admin is refused
+
+### Phase 11: Three views
+
+- [x] `grieflog` asks for a view, and views can be switched without losing the time, event or place
+- [x] Side tabs and Guided work with left click only (simulated clicks, sample data)
+- [x] Player lanes with lane zoom, right-click and keyboard control (sample data)
+- [x] Player lanes can't be chosen when the game reports a Steam Deck (simulated with its environment variable)
+- [ ] **Verify:** an admin on a real Steam Deck finds a staged raid with left clicks only
+- [ ] **Verify:** all three views with real data from a server
+- [ ] **Verify:** Copy report button, and typing in the time and search fields
 
 ### Evidence log
 
@@ -481,6 +490,10 @@ The riskiest part: can the server see who destroyed what?
 - **2026-12-28, crossplay server:** test1 runs with `-crossplay`, so the owner's tests there prove recording and queries on a crossplay server. Both recorded players have Steam IDs, so a console or Xbox-app player is still untested.
 - **2026-12-28, release decision:** the owner chose to release 1.0.0 without the staged two-player raid, chest theft and non-admin tests. Those items stay unticked.
 - **Unit tests:** 36 of 36 pass.
+
+- **2026-12-29, three views in the real 1.0.32 client, main menu, sample data:** a throwaway plugin sent real left and right click, drag and key messages. Chooser, map menu, all four tabs, scroll arrows, zoom buttons, all Guided questions, lanes, place check, Escape and view switching gave the expected state. The simulated wheel message still doesn't reach the game, so wheel input was injected into the window code instead. Checked by screenshot at 1280x720, 1280x800 and 1920x1080, with no exceptions. Loading and answers from a server were not part of this test.
+- **2026-12-29, 10,000 extra scattered builds:** Side tabs and Player lanes stay at 60 frames per second, and about 38 to 45 while playing.
+- **Unit tests:** all pass, including new ones for cases, chest cases and time inside a circle.
 
 ## 10. Open tuning points
 

@@ -12,30 +12,17 @@ namespace GriefLogServerside.Client
         public string PlatformId;
         public int Rgb;
         public Track Track;
+        /// <summary>When the player was online, for the lanes.</summary>
+        public readonly List<KeyValuePair<long, long>> Sessions = new List<KeyValuePair<long, long>>();
         public bool Visible = true;
         public int Destroyed, Built;
-    }
-
-    /// <summary>One line in the event list: a whole burst, or a single event.</summary>
-    internal sealed class EventRow
-    {
-        public Incident Incident;
-        public LogRecord Event;
-        /// <summary>Set on events listed under their opened burst.</summary>
-        public bool Child;
-    }
-
-    /// <summary>One chest on the map, with everyone who used it. The most suspicious use comes first.</summary>
-    internal sealed class ChestMarker
-    {
-        public float X, Z;
-        public long First = long.MaxValue;
-        public readonly List<ChestUse> Uses = new List<ChestUse>();
     }
 
     /// <summary>The loaded result plus what the admin has filtered, selected and scrubbed to.</summary>
     internal sealed class ViewerData
     {
+        internal const long Everyone = -1;
+
         // Distinct on the muted map. Red and green are left to the event markers.
         private static readonly int[] Palette =
         {
@@ -44,31 +31,31 @@ namespace GriefLogServerside.Client
 
         public readonly QueryResult Result;
         public readonly List<PlayerEntry> Players = new List<PlayerEntry>();
-        public readonly List<LogRecord> Events = new List<LogRecord>();
         private readonly Dictionary<long, PlayerEntry> _byId = new Dictionary<long, PlayerEntry>();
         private readonly Dictionary<string, string> _pieceNames = new Dictionary<string, string>();
-
-        public bool ShowDestroyed = true, ShowBuilt = true, HideOwn;
-        public long Start, End, Playhead;
-        public LogRecord Selected;
-
-        public bool Grouped = true;
-        private readonly HashSet<LogRecord> _opened = new HashSet<LogRecord>();
-        private List<EventRow> _rows;
-        private long _rowsFrom, _rowsTo;
-
-        public bool ChestsOpen, ShowDeposits, ShowOwnChests;
-        public string ChestSearch = "";
-        public ChestUse SelectedChest;
-        public readonly List<ChestMarker> ChestMarkers = new List<ChestMarker>();
-        /// <summary>Goes up whenever the chest list was rebuilt.</summary>
-        public int ChestVersion { get; private set; }
-        private List<ChestGroup> _chests;
-        private long _chestsFrom, _chestsTo;
-        private float _nextRebuild;
         private readonly Dictionary<string, string> _itemNames = new Dictionary<string, string>();
 
+        public bool ShowDestroyed = true, ShowBuilt = true, ShowChests = true, HideOwn;
+        public bool ShowDeposits, ShowOwnChests;
+        public string ChestSearch = "";
+        /// <summary>Normal chest use is only drawn when this is on. There can be a lot of it.</summary>
+        public bool AllChestsOnMap;
+        /// <summary>0 uses the filters above. <see cref="Everyone"/> ignores them. A player's ID shows only that player.</summary>
+        public long Focus;
+
+        public long Start, End, Playhead;
+        public Case Selected;
+        public LogRecord SelectedEvent;
+        public ChestUse SelectedChest;
         public AreaReport Area;
+
+        /// <summary>Goes up when a filter or the chest list changed, so lists and drawings know to refresh.</summary>
+        public int Version { get; private set; }
+
+        private readonly List<Case> _eventCases;
+        private List<Case> _all, _shown, _inRange;
+        private long _rangeFrom, _rangeTo;
+        private float _nextRange;
 
         public ViewerData(QueryResult result)
         {
@@ -77,13 +64,20 @@ namespace GriefLogServerside.Client
             End = Playhead = result.To;
 
             foreach (PlayerInfo p in result.Players)
-            {
-                var entry = new PlayerEntry { Id = p.Id, Name = p.Name.Length > 0 ? p.Name : "Unknown " + p.Id, PlatformId = p.PlatformId };
-                _byId[p.Id] = entry;
-            }
+                _byId[p.Id] = new PlayerEntry { Id = p.Id, Name = p.Name.Length > 0 ? p.Name : "Unknown " + p.Id, PlatformId = p.PlatformId };
             var usedChests = new HashSet<long>();
             foreach (LogRecord e in result.Containers) usedChests.Add(e.Player);
-            foreach (Track t in result.Tracks) _byId[t.Player].Track = t;
+            foreach (Track t in result.Tracks)
+            {
+                PlayerEntry p = _byId[t.Player];
+                p.Track = t;
+                for (int i = 0; i < t.Points.Count; i++)
+                {
+                    TrackPoint at = t.Points[i];
+                    if (at.IsStart || p.Sessions.Count == 0) p.Sessions.Add(new KeyValuePair<long, long>(at.Time, at.Time));
+                    else p.Sessions[p.Sessions.Count - 1] = new KeyValuePair<long, long>(p.Sessions[p.Sessions.Count - 1].Key, at.Time);
+                }
+            }
             foreach (LogRecord e in result.Events)
             {
                 if (!_byId.TryGetValue(e.Player, out PlayerEntry p)) continue;
@@ -98,27 +92,33 @@ namespace GriefLogServerside.Client
                 return c != 0 ? c : string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase);
             });
             for (int i = 0; i < Players.Count; i++) Players[i].Rgb = Palette[i % Palette.Length];
-            Refilter();
+            _eventCases = CaseBuilder.FromEvents(result.Events);
         }
 
-        /// <summary>Keeps what was ticked before a refresh.</summary>
+        /// <summary>Keeps what was ticked before a new load.</summary>
         public void CopyFilters(ViewerData old)
         {
             ShowDestroyed = old.ShowDestroyed;
             ShowBuilt = old.ShowBuilt;
+            ShowChests = old.ShowChests;
             HideOwn = old.HideOwn;
-            Grouped = old.Grouped;
-            ChestsOpen = old.ChestsOpen;
             ShowDeposits = old.ShowDeposits;
             ShowOwnChests = old.ShowOwnChests;
             ChestSearch = old.ChestSearch;
+            AllChestsOnMap = old.AllChestsOnMap;
             foreach (PlayerEntry p in Players) p.Visible = old.Find(p.Id)?.Visible ?? true;
-            Refilter();
+            Changed();
         }
 
         public PlayerEntry Find(long id) => _byId.TryGetValue(id, out PlayerEntry p) ? p : null;
 
         public string Name(long id) => id == 0 ? "Unknown" : Find(id)?.Name ?? "Unknown " + id;
+
+        public Color ColorOf(long id)
+        {
+            PlayerEntry p = Find(id);
+            return p != null ? Theme.Rgb(p.Rgb) : Theme.Muted;
+        }
 
         public string Platform(long id)
         {
@@ -126,97 +126,72 @@ namespace GriefLogServerside.Client
             return string.IsNullOrEmpty(platform) ? "no platform ID" : platform;
         }
 
-        /// <summary>The event list for the current time range, with bursts folded into one row.</summary>
-        public List<EventRow> Rows
+        /// <summary>Call after changing a filter.</summary>
+        public void Changed()
+        {
+            Version++;
+            _shown = _inRange = null;
+        }
+
+        /// <summary>Call after changing which chest use counts.</summary>
+        public void ChestsChanged()
+        {
+            _all = null;
+            string selected = Selected != null && Selected.Kind == CaseKind.Chests ? Selected.Id : null;
+            Changed();
+            if (selected == null) return;
+            Selected = All.Find(c => c.Id == selected);
+            SelectedChest = null;
+        }
+
+        /// <summary>Everything loaded, by time.</summary>
+        public List<Case> All
         {
             get
             {
-                if (_rows != null && _rowsFrom == Start && _rowsTo == End) return _rows;
-                _rowsFrom = Start;
-                _rowsTo = End;
-                _rows = new List<EventRow>();
-                List<LogRecord> shown = Events.FindAll(e => e.Time >= Start && e.Time <= End);
-                var member = new Dictionary<LogRecord, Incident>();
-                if (Grouped)
-                    foreach (Incident i in IncidentBuilder.Find(shown))
-                        foreach (LogRecord e in i.Events) member[e] = i;
-                foreach (LogRecord e in shown)
-                {
-                    if (!member.TryGetValue(e, out Incident incident)) _rows.Add(new EventRow { Event = e });
-                    else if (incident.Events[0] == e)
-                    {
-                        _rows.Add(new EventRow { Incident = incident });
-                        if (!_opened.Contains(e)) continue;
-                        foreach (LogRecord child in incident.Events) _rows.Add(new EventRow { Event = child, Child = true });
-                    }
-                }
-                return _rows;
-            }
-        }
-
-        public void RowsChanged() => _rows = null;
-
-        public bool IsOpen(Incident incident) => _opened.Contains(incident.Events[0]);
-
-        public void SetOpen(Incident incident, bool open)
-        {
-            if (open ? _opened.Add(incident.Events[0]) : _opened.Remove(incident.Events[0])) RowsChanged();
-        }
-
-        /// <summary>Opens the burst an event is folded into, and returns the event's place in the list or -1.</summary>
-        public int Reveal(LogRecord e)
-        {
-            EventRow folded = Rows.Find(r => r.Incident != null && !IsOpen(r.Incident) && r.Incident.Events.Contains(e));
-            if (folded != null) SetOpen(folded.Incident, true);
-            return Rows.FindIndex(r => r.Event == e);
-        }
-
-        public void ChestsChanged() => _chests = null;
-
-        /// <summary>The same chests, but a different one is open.</summary>
-        public void ChestsRowsChanged() => ChestVersion++;
-
-        /// <summary>The grouped chest list for the current time range and filters. Rebuilt only when one of them changed.</summary>
-        public List<ChestGroup> Chests
-        {
-            get
-            {
-                if (_chests != null && (_chestsFrom == Start && _chestsTo == End || Time.unscaledTime < _nextRebuild)) return _chests;
-                // While a time handle is dragged, a few updates per second are enough.
-                _nextRebuild = Time.unscaledTime + 0.2f;
-                _chestsFrom = Start;
-                _chestsTo = End;
-                ChestVersion++;
+                if (_all != null) return _all;
                 string search = ChestSearch.Trim();
-                _chests = ChestSummary.Build(Result.Containers, Start, End, new ChestFilter
+                _all = new List<Case>(_eventCases);
+                _all.AddRange(CaseBuilder.FromChests(ChestSummary.Build(Result.Containers, Result.From, Result.To, new ChestFilter
                 {
-                    Deposits = ShowDeposits, Own = ShowOwnChests, Player = id => id == 0 || (Find(id)?.Visible ?? true),
-                    Matches = r => search.Length == 0 || Matches(r, search)
-                });
-
-                ChestUse old = SelectedChest;
-                SelectedChest = null;
-                ChestMarkers.Clear();
-                var byPlace = new Dictionary<(string, float, float, float), ChestMarker>();
-                foreach (ChestGroup g in _chests)
-                {
-                    foreach (ChestUse u in g.Uses)
-                    {
-                        if (old != null && u.Player == old.Player && u.Prefab == old.Prefab && u.X == old.X && u.Y == old.Y && u.Z == old.Z) SelectedChest = u;
-                        if (!byPlace.TryGetValue((u.Prefab, u.X, u.Y, u.Z), out ChestMarker m))
-                        {
-                            byPlace[(u.Prefab, u.X, u.Y, u.Z)] = m = new ChestMarker { X = u.X, Z = u.Z };
-                            ChestMarkers.Add(m);
-                        }
-                        m.First = Math.Min(m.First, u.First);
-                        m.Uses.Add(u);
-                    }
-                }
-                foreach (ChestMarker m in ChestMarkers) m.Uses.Sort((a, b) => b.Suspicious.CompareTo(a.Suspicious));
-                // Drawn in this order, so ordinary chests never cover a suspicious one.
-                ChestMarkers.Sort((a, b) => a.Uses[0].Suspicious.CompareTo(b.Uses[0].Suspicious));
-                return _chests;
+                    Deposits = ShowDeposits, Own = ShowOwnChests, Matches = r => search.Length == 0 || Matches(r, search)
+                })));
+                _all.Sort(CaseBuilder.ByTime);
+                return _all;
             }
+        }
+
+        /// <summary>What passes the filters, whatever the time handles say.</summary>
+        public List<Case> Shown => _shown ?? (_shown = All.FindAll(IsShown));
+
+        /// <summary>What passes the filters and lies between the time handles.</summary>
+        public List<Case> Cases
+        {
+            get
+            {
+                if (_inRange != null && (_rangeFrom == Start && _rangeTo == End || Time.unscaledTime < _nextRange)) return _inRange;
+                // While a time handle is dragged, a few updates per second are enough.
+                _nextRange = Time.unscaledTime + 0.2f;
+                if (_inRange != null) Version++;
+                _rangeFrom = Start;
+                _rangeTo = End;
+                return _inRange = Shown.FindAll(c => c.Last >= Start && c.First <= End);
+            }
+        }
+
+        public bool IsVisible(long player) => Focus == 0 ? Find(player)?.Visible ?? true : Focus == Everyone || Focus == player;
+
+        private bool IsShown(Case c)
+        {
+            if (Focus == 0)
+            {
+                if (c.Kind == CaseKind.Destroyed ? !ShowDestroyed : c.Kind == CaseKind.Built ? !ShowBuilt : !ShowChests) return false;
+                if (HideOwn && c.Own) return false;
+            }
+            if (c.Player != 0) return IsVisible(c.Player);
+            // Without a known culprit it shows if anyone who was nearby is ticked.
+            List<long> near = c.Nearby();
+            return near.Count == 0 || near.Exists(IsVisible);
         }
 
         private bool Matches(LogRecord r, string search)
@@ -228,6 +203,8 @@ namespace GriefLogServerside.Client
             return false;
         }
 
+        public string Title(Case c) => c.Title(Name, PieceName);
+
         public string ChestName(ChestUse u) => (u.Owner == u.Player ? "Own " : Name(u.Owner) + "'s ") + PieceName(u.Prefab);
 
         public string ItemName(string prefab)
@@ -238,30 +215,6 @@ namespace GriefLogServerside.Client
             name = item != null && Localization.instance != null ? Localization.instance.Localize(item.m_itemData.m_shared.m_name) : prefab;
             _itemNames[prefab] = name;
             return name;
-        }
-
-        public void Refilter()
-        {
-            ChestsChanged();
-            RowsChanged();
-            Events.Clear();
-            foreach (LogRecord e in Result.Events)
-            {
-                bool destroyed = e.Type == RecordType.Destroy;
-                if (destroyed ? !ShowDestroyed : !ShowBuilt) continue;
-                if (destroyed && HideOwn && e.Player != 0 && e.Player == e.Builder) continue;
-                if (IsPlayerVisible(e)) Events.Add(e);
-            }
-        }
-
-        /// <summary>An event without a known culprit shows if anyone who was nearby is ticked.</summary>
-        private bool IsPlayerVisible(LogRecord e)
-        {
-            if (e.Player != 0) return Find(e.Player)?.Visible ?? true;
-            if (e.Nearby.Length == 0) return true;
-            foreach (long id in e.Nearby)
-                if (Find(id)?.Visible ?? true) return true;
-            return false;
         }
 
         public string PieceName(string prefab)

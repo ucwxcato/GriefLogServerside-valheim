@@ -356,6 +356,49 @@ internal static class Program
             Check(text.Contains("took 91 items from 1 chest, emptied 1") && text.Contains("P7 took from P99's piece_chest, emptied: 90 Coins, 1 SwordIron (level 3)"), text);
             Check(AreaReport.Create(data, "World", 500, 20, 60, 0, 10000).Events.Count == 0, "event outside the area");
         });
+        Test("every event ends up in exactly one case, with a careful sentence", () =>
+        {
+            string Name(long id) => "P" + id;
+            string Title(Case c) => c.Title(Name, p => p);
+            var events = new List<LogRecord>();
+            for (int i = 0; i < 6; i++) events.Add(Hit(1000 + i, 7, i, i < 4 ? Confidence.Confirmed : Confidence.Likely));
+            for (int i = 0; i < 5; i++) events.Add(Hit(2000 + i, 0, 500 + i, Confidence.Unclear));
+            events.Add(Hit(900000, 8, 0));
+            events.Add(Hit(900001, 0, 0, Confidence.Server));
+            events.Add(new LogRecord { Type = RecordType.Build, Time = 900002, Player = 8, Prefab = "bed", Builder = 8 });
+            List<Case> cases = CaseBuilder.FromEvents(events);
+            Check(cases.Count == 5, "cases: " + cases.Count);
+            int covered = 0;
+            foreach (Case c in cases) covered += c.Events.Count;
+            Check(covered == events.Count, "covered " + covered);
+            Check(Title(cases[0]) == "P7 probably destroyed 6 of P99's pieces" && cases[0].Certainty(Name) == "Likely. 4 of 6 confirmed" && cases[0].Serious, Title(cases[0]));
+            Check(Title(cases[1]) == "5 of P99's pieces were destroyed, culprit unclear" && cases[1].Certainty(Name) == "Unclear. Nearby: P7, P8", Title(cases[1]));
+            Check(Title(cases[2]) == "P8 probably destroyed P99's wood_wall" && !cases[2].Serious, Title(cases[2]));
+            Check(Title(cases[3]) == "The server removed P99's wood_wall", Title(cases[3]));
+            Check(Title(cases[4]) == "P8 built bed" && cases[4].Certainty(Name) == "", Title(cases[4]));
+        });
+        Test("chest cases never call a likely break certain", () =>
+        {
+            LogRecord broken = Took(3000, 7, 2, "Wood:1:-50");
+            broken.Confidence = Confidence.Likely;
+            LogRecord unknown = Took(4000, 0, 3, "Wood:1:-50");
+            unknown.Confidence = Confidence.Unclear;
+            var records = new List<LogRecord> { Took(1000, 7, 1, "Coins:1:-95"), broken, unknown, Took(5000, 8, 1, "Coins:1:-2") };
+            List<Case> cases = CaseBuilder.FromChests(ChestSummary.Build(records, 0, 10000, new ChestFilter()));
+            string Title(long player) => cases.Find(c => c.Player == player).Title(id => "P" + id, p => p);
+            Check(Title(7) == "P7 emptied 1 of P99's chests and probably broke 1", Title(7));
+            Check(Title(0) == "1 of P99's chests was broken, culprit unclear", Title(0));
+            Check(Title(8) == "P8 took 2 items from P99's chest", Title(8));
+            cases.Sort(CaseBuilder.ByImportance);
+            Check(cases[2].Player == 8, "normal use must come last");
+        });
+        Test("time inside the circle is split when the player leaves and returns", () =>
+        {
+            Track t = Build(0, 100000, 0, Pos(1000, 0, 0), Pos(11000, 100, 0), Pos(21000, 0, 0), Pos(31000, 0, 0));
+            List<KeyValuePair<long, long>> spans = NearbyFinder.Spans(t, 0, 0, 50, 0, 31000);
+            Check(spans.Count == 2 && spans[0].Key == 1000 && spans[0].Value == 6000 && spans[1].Key == 16000 && spans[1].Value == 31000,
+                string.Join(" ", spans));
+        });
         Test("raster draws inside and survives lines far outside", () =>
         {
             var r = new TrailRaster(20, 20);

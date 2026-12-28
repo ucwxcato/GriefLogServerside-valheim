@@ -6,54 +6,75 @@ namespace GriefLogServerside.Client
     /// <summary>Start handle, end handle, playhead and a strip that shows when things happened.</summary>
     internal sealed class TimelineBar
     {
-        private enum Grab { None, Start, End, Playhead }
+        private enum Grab { Start, End, Playhead }
 
-        private static readonly int ControlHint = "GriefLogTimeline".GetHashCode();
         private Grab _grab;
-        private int[] _destroyed, _built;
+        private int[] _destroyed = new int[0], _built = new int[0];
+        private int _version = -1;
+        private long _from, _to;
+        private ViewerData _data;
 
-        internal bool StripDirty = true;
+        /// <summary>Shows only the time between the handles, and hides the handles.</summary>
+        internal bool Zoomed;
 
         /// <summary>Returns true when the admin moved something.</summary>
         internal bool Draw(Rect r, ViewerData data)
         {
-            var bar = new Rect(r.x + Theme.S(8), r.y + Theme.S(16), r.width - Theme.S(16), r.height - Theme.S(36));
-            if (Event.current.type == EventType.Repaint) Paint(bar, data);
-            return HandleInput(r, bar, data);
+            float label = Theme.S(24);
+            var bar = new Rect(r.x + Theme.S(10), r.y + Theme.S(14), r.width - Theme.S(20), r.height - Theme.S(14) - label);
+            long from = Zoomed ? data.Start : data.Result.From, to = Zoomed ? data.End : data.Result.To;
+            float X(long time) => bar.x + (float)((time - from) / (double)(to - from)) * bar.width;
+
+            if (Event.current.type == EventType.Repaint) Paint(bar, data, from, to, X(data.Start), X(data.End), X(data.Playhead));
+
+            var area = new Rect(r.x, r.y, r.width, r.height - label);
+            bool pressed = UI.Grab(this, area);
+            if (pressed) _grab = Pick(bar, X(data.Start), X(data.End));
+            if (!pressed && !UI.Dragged(this)) return false;
+            Move(from + (long)(Mathf.Clamp01((UI.Mouse.x - bar.x) / bar.width) * (double)(to - from)), data);
+            if (!pressed) Event.current.Use();
+            return true;
         }
 
-        private static float ToX(Rect bar, ViewerData d, long time) =>
-            bar.x + (float)((time - d.Result.From) / (double)(d.Result.To - d.Result.From)) * bar.width;
-
-        private static long ToTime(Rect bar, ViewerData d, float x) =>
-            d.Result.From + (long)(Mathf.Clamp01((x - bar.x) / bar.width) * (double)(d.Result.To - d.Result.From));
-
-        private void Paint(Rect bar, ViewerData data)
+        private void Paint(Rect bar, ViewerData data, long from, long to, float a, float b, float p)
         {
-            float a = ToX(bar, data, data.Start), b = ToX(bar, data, data.End), p = ToX(bar, data, data.Playhead);
             Theme.Fill(bar, Theme.Field);
-            Theme.Fill(new Rect(a, bar.y, b - a, bar.height), Theme.Active);
-
-            CountStrip(bar, data);
+            Theme.Fill(new Rect(a, bar.y, b - a, bar.height), Theme.Raised);
+            Count(bar, data, from, to);
             float lane = bar.height / 2 - 1;
             for (int i = 0; i < _destroyed.Length; i++)
             {
                 if (_destroyed[i] > 0) Tick(bar.x + i, bar.y + 1, lane, _destroyed[i], Theme.Destroyed);
                 if (_built[i] > 0) Tick(bar.x + i, bar.y + lane + 1, lane, _built[i], Theme.Built);
             }
+            foreach (Case c in data.Shown)
+            {
+                if (c.Kind != CaseKind.Chests || !c.Serious) continue;
+                foreach (ChestUse u in c.Chests.Uses)
+                    if (u.Suspicious && u.First >= from && u.First <= to)
+                        Theme.Fill(new Rect(bar.x + (float)((u.First - from) / (double)(to - from)) * bar.width - 1, bar.y + 1, Theme.S(3), Theme.S(5)), Theme.Chest);
+            }
 
-            var shade = new Color(0.07f, 0.085f, 0.1f, 0.65f);
-            Theme.Fill(new Rect(bar.x, bar.y, a - bar.x, bar.height), shade);
-            Theme.Fill(new Rect(b, bar.y, bar.xMax - b, bar.height), shade);
-            Handle(a, bar);
-            Handle(b, bar);
-            Theme.Fill(new Rect(p - Theme.S(1), bar.y - Theme.S(6), Theme.S(2), bar.height + Theme.S(12)), Theme.Accent);
-            Theme.Box(new Rect(p - Theme.S(6), bar.y - Theme.S(12), Theme.S(12), Theme.S(12)), Theme.Accent);
+            if (!Zoomed)
+            {
+                var shade = new Color(0.07f, 0.085f, 0.1f, 0.65f);
+                Theme.Fill(new Rect(bar.x, bar.y, a - bar.x, bar.height), shade);
+                Theme.Fill(new Rect(b, bar.y, bar.xMax - b, bar.height), shade);
+                Handle(a, bar);
+                Handle(b, bar);
+            }
+            Theme.Fill(new Rect(p - Theme.S(1), bar.y - Theme.S(8), Theme.S(3), bar.height + Theme.S(10)), Theme.Accent);
+            Theme.Box(new Rect(p - Theme.S(9), bar.y - Theme.S(14), Theme.S(18), Theme.S(14)), Theme.Accent);
 
-            float y = bar.yMax + Theme.S(3), w = Theme.S(150), h = Theme.S(17);
-            GUI.Label(new Rect(bar.x, y, w, h), TimeRange.Stamp(data.Start), Theme.Small);
-            GUI.Label(new Rect(bar.xMax - w, y, w, h), TimeRange.Stamp(data.End), Theme.SmallRight);
+            var text = new Rect(bar.x, bar.yMax + Theme.S(3), bar.width, Theme.S(20));
+            bool days = data.Result.To - data.Result.From > 22 * 3600000L;
+            GUI.Label(text, Moment(data.Start, days), Theme.Small);
+            GUI.Label(text, Moment(data.End, days), Theme.SmallRight);
+            GUI.Label(new Rect(text.x, text.y - Theme.S(2), text.width, Theme.S(23)), TimeRange.Clock(data.Playhead), Theme.Clock);
         }
+
+        internal static string Moment(long time, bool withDay) =>
+            TimeRange.ToLocal(time).ToString(withDay ? "yyyy-MM-dd HH:mm" : "HH:mm", System.Globalization.CultureInfo.InvariantCulture);
 
         private static void Tick(float x, float y, float lane, int count, Color color)
         {
@@ -63,57 +84,38 @@ namespace GriefLogServerside.Client
 
         private static void Handle(float x, Rect bar)
         {
-            Theme.Box(new Rect(x - Theme.S(4), bar.y - Theme.S(2), Theme.S(8), bar.height + Theme.S(4)), Theme.Text);
+            Theme.Box(new Rect(x - Theme.S(6), bar.y - Theme.S(2), Theme.S(12), bar.height + Theme.S(4)), Theme.Text);
             Theme.Fill(new Rect(x - Theme.S(1), bar.center.y - Theme.S(6), Theme.S(2), Theme.S(12)), Theme.Active);
         }
 
-        private void CountStrip(Rect bar, ViewerData data)
+        private void Count(Rect bar, ViewerData data, long from, long to)
         {
             int w = Mathf.Max(1, (int)bar.width);
-            if (!StripDirty && _destroyed.Length == w) return;
-            StripDirty = false;
+            if (_data == data && _version == data.Version && _destroyed.Length == w && _from == from && _to == to) return;
+            _data = data;
+            _version = data.Version;
+            _from = from;
+            _to = to;
             _destroyed = new int[w];
             _built = new int[w];
-            foreach (LogRecord e in data.Events)
+            foreach (Case c in data.Shown)
             {
-                int i = Mathf.Clamp((int)(ToX(bar, data, e.Time) - bar.x), 0, w - 1);
-                if (e.Type == RecordType.Destroy) _destroyed[i]++; else _built[i]++;
+                foreach (LogRecord e in c.Events)
+                {
+                    if (e.Time < from || e.Time > to) continue;
+                    int i = Mathf.Clamp((int)((e.Time - from) / (double)(to - from) * bar.width), 0, w - 1);
+                    if (e.Type == RecordType.Destroy) _destroyed[i]++; else _built[i]++;
+                }
             }
         }
 
-        private bool HandleInput(Rect area, Rect bar, ViewerData data)
-        {
-            Event e = Event.current;
-            int id = GUIUtility.GetControlID(ControlHint, FocusType.Passive, area);
-            switch (e.GetTypeForControl(id))
-            {
-                case EventType.MouseDown when e.button == 0 && area.Contains(e.mousePosition) && GUIUtility.hotControl == 0:
-                    GUI.FocusControl(null);
-                    _grab = Pick(e.mousePosition, bar, data);
-                    GUIUtility.hotControl = id;
-                    Move(ToTime(bar, data, e.mousePosition.x), data);
-                    e.Use();
-                    return true;
-                case EventType.MouseDrag when GUIUtility.hotControl == id:
-                    Move(ToTime(bar, data, e.mousePosition.x), data);
-                    e.Use();
-                    return true;
-                case EventType.MouseUp when GUIUtility.hotControl == id:
-                    GUIUtility.hotControl = 0;
-                    _grab = Grab.None;
-                    e.Use();
-                    break;
-            }
-            return false;
-        }
-
-        private static Grab Pick(Vector2 mouse, Rect bar, ViewerData data)
+        private Grab Pick(Rect bar, float start, float end)
         {
             // The playhead knob sits above the bar, so it can be grabbed even on top of a handle.
-            if (mouse.y >= bar.y)
+            if (!Zoomed && UI.Mouse.y >= bar.y)
             {
-                float a = Mathf.Abs(mouse.x - ToX(bar, data, data.Start)), b = Mathf.Abs(mouse.x - ToX(bar, data, data.End));
-                if (Mathf.Min(a, b) <= Theme.S(7)) return a < b ? Grab.Start : Grab.End;
+                float a = Mathf.Abs(UI.Mouse.x - start), b = Mathf.Abs(UI.Mouse.x - end);
+                if (Mathf.Min(a, b) <= Theme.S(14)) return a < b ? Grab.Start : Grab.End;
             }
             return Grab.Playhead;
         }
