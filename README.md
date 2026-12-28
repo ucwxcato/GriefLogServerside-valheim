@@ -2,6 +2,10 @@
 
 Find out who griefed your server. The mod records where players go, what they build and which pieces get destroyed. Admins open a window with a map and a timeline to see what happened.
 
+![The Grief Log window with player trails on the map, a list of events and a timeline](https://raw.githubusercontent.com/ucwxcato/GriefLogServerside-valheim/main/assets/window-overview.png)
+
+*The screenshots use made-up players and events.*
+
 ## Install
 
 Regular players install nothing. Crossplay players are recorded too.
@@ -30,6 +34,8 @@ In the window:
 - **Right-click a spot** to see who was there, when, and what they did. **Copy report** puts it on your clipboard as text.
 - Drag the timeline or press **Play** to watch what happened. The white handles narrow the time range.
 - Click an event to jump to that place and moment.
+
+![Who was here: the players near a destroyed building, with what each one built and destroyed](https://raw.githubusercontent.com/ucwxcato/GriefLogServerside-valheim/main/assets/window-who-was-here.png)
 
 ## How sure is it?
 
