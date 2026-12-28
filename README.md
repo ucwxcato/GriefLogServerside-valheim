@@ -1,6 +1,8 @@
 # Grief Log Serverside
 
-Find out who griefed your server. The mod records where players go, what they build, which pieces get destroyed and what they take from chests. Admins open a window with a map and a timeline to see what happened.
+**Find out who griefed your server. Works on crossplay servers, and players install nothing.**
+
+The mod records where players go, what they build, which pieces get destroyed and what they take from chests. Admins open a window with a map and a timeline to see what happened.
 
 ![The Grief Log window with player trails on the map, a list of events and a timeline](https://raw.githubusercontent.com/ucwxcato/GriefLogServerside-valheim/main/assets/window-overview.png)
 
@@ -8,7 +10,7 @@ Find out who griefed your server. The mod records where players go, what they bu
 
 ## Install
 
-Regular players install nothing. Crossplay players are recorded too.
+Regular players install nothing, whether they play on Steam or through crossplay. Only the server and the admins need the mod.
 
 1. **Server:** put `GriefLogServerside.dll` in `BepInEx/plugins/GriefLogServerside/` on the dedicated server and restart it.
 2. **Admins:** install the same version of the mod on your own game with Gale or another Thunderstore mod manager. You must be in the server's `adminlist.txt`.

@@ -18,7 +18,7 @@ Records player positions, builds, destroyed pieces and chest use on a dedicated 
 - Never commit DLLs, decompiled game code, logs, worlds, passwords or tokens.
 - **Work and commit directly on `main`.** Never create other branches. This overrides any default to branch first.
 - Observe only. Hooks never skip or change a game method, and never change the world. Recorder errors must stay inside `Recorder.Guard`.
-- **Keep the docs current in the same change as the feature:** `README.md` (shown on both GitHub and Thunderstore), `CHANGELOG.md`, the description in `thunderstore/manifest.json` (250 characters at most) and the screenshots in `assets/`. README images need full `raw.githubusercontent.com` links, because Thunderstore can't show relative ones.
+- **Keep the docs current in the same change as the feature:** `README.md` (shown on both GitHub and Thunderstore), `CHANGELOG.md`, the description in `thunderstore/manifest.json` (250 characters at most) and the screenshots in `assets/`. README images need full `raw.githubusercontent.com` links, because Thunderstore can't show relative ones. The short description and the first lines of the README must say that it works on crossplay servers.
 - Vanilla and crossplay clients must keep working without the mod.
 - Check admin status on the server for every query, using the connection's own ID.
 - Never present an inferred culprit as proven. Keep the confidence levels in devplan section 5.3.
