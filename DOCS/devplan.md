@@ -1,6 +1,6 @@
 # Grief Log Serverside: Development Plan
 
-> **Status:** Recording, admin queries and the map window are built. Verified with unit tests, a simulated client on a local 1.0.32 dedicated server, and the real 1.0.32 client's main menu with sample data. Not yet tested with real players, crossplay or a real client-to-server query.
+> **Status:** Recording, admin queries and the map window are built. Verified with unit tests, a simulated client on a local 1.0.32 dedicated server, and the real 1.0.32 client's main menu with sample data. The owner has tested it with real players on test1, and names and trails work for a player without mods. Not yet confirmed: crossplay and the harder attribution cases in section 8. **Next:** chest log (Phase 8), incident grouping (Phase 9) and player history (Phase 10). All three are planned, not built.
 >
 > **Purpose:** Let server admins see who was where, and who built or destroyed what, between two points in time.
 >
@@ -45,6 +45,9 @@ server records -> base is destroyed -> admin runs grieflog -> map shows trails a
 - Record placed and destroyed building pieces with time, place, builder and likely culprit.
 - Show a chosen time range on a full map, with a timeline to scrub and play.
 - Answer "who was near this spot?" with one click.
+- Show who took or added which items in chests, carts, ships and graves (Phase 8).
+- Show a burst of destruction as one incident (Phase 9).
+- Show one player's history across all kept days (Phase 10).
 - Stay light enough to run permanently.
 
 ### Explicitly out of scope
@@ -53,7 +56,8 @@ server records -> base is destroyed -> admin runs grieflog -> map shows trails a
 - Showing the player's real fog-of-war map or private pins.
 - Rollback or repair of destroyed bases.
 - Automatic kicks, bans or Discord alerts.
-- Chest theft. Candidate for a later version.
+- Items picked up from the ground, including what spills from a broken chest.
+- Looking inside a chest without taking or adding anything.
 - Crops, terrain edits, trees and rocks. Growing crops replace themselves, which would look like destruction.
 - Recording on player-hosted (non-dedicated) games.
 - Defending against modified clients that send false positions or sender IDs.
@@ -134,6 +138,10 @@ Re-check these after each game update.
 | Damage or hammer removal passes through the server only if another client owns the piece | `ZNetView.InvokeRPC`, `ZRoutedRpc.RouteRPC`, `WearNTear.RPC_Damage`, `RPC_Remove` |
 | Late data can recreate a dead object, which the server destroys again | `RPC_ZDOData` with `m_deadZDOs` |
 | Admin check | `ZNet.IsAdmin(hostName)` |
+| Chests, carts, ships and graves keep their contents in one byte array, `ZDOVars.s_items` | `Container.Save`, `Inventory.Save`, `ItemData.Save` |
+| Opening a container, or using stack all or take all, makes that player its owner first. Only the owner saves changes | `Container.RPC_RequestOpen`, `RPC_RequestStack`, `RPC_TakeAllResponse`, `OnContainerChanged` |
+| The server still has the old contents when new data arrives, and knows the connection it came from | `ZDOMan.RPC_ZDOData` calling `ZDO.Deserialize` |
+| Breaking a container sets its health to 0, then empties it, then destroys it. The emptied data can arrive first | `WearNTear.Destroy`, `Container.OnDestroyed` |
 | `TextInput.IsVisible()` blocks movement, camera, menu, map and chat input, and frees the cursor | `Player.TakeInput`, `PlayerController.TakeInput`, `GameCamera.UpdateMouseCapture`, `Menu`, `Minimap`, `Chat` |
 | Biome colors and heights are available as textures | `Minimap.m_mapTexture` (public), `m_heightTexture` (private) |
 | The dedicated server ships the IMGUI module, so one DLL can load on both | `valheim_server_Data/Managed` |
@@ -192,6 +200,7 @@ Tab-separated text, so an admin can still read the files without the viewer. Num
 | `P` position | time, player ID, x, y, z |
 | `B` built | time, player ID, prefab, x, y, z |
 | `D` destroyed | time, culprit ID, confidence, prefab, x, y, z, builder ID, nearby player IDs |
+| `C` container (proposed) | time, player ID, `moved` or `broken`, prefab, x, y, z, builder or grave owner ID, item changes |
 
 Time is Unix milliseconds in UTC.
 
@@ -240,6 +249,51 @@ server -> client  GriefLogServerside_Reply   protocol, request ID, status, chunk
 - Limits: one running query per admin, a maximum range, and a maximum event count with a visible "cut" flag.
 - A new request cancels the old one. Disconnecting cancels everything.
 
+### 5.6 Chest log (planned)
+
+**Technique, proven with simulated clients:** compare `s_items` before and after `ZDO.Deserialize` while `RPC_ZDOData` runs. The difference is what changed, and the connection tells who did it.
+
+- Count items by prefab and quality, so moving a stack inside the chest isn't an event.
+- Record containers with a builder, and graves. Skip world loot chests.
+- Merge one visit into one record: collect changes per container and player, and write them 10 seconds after the last change, when someone else uses it, when it's destroyed, or on shutdown. Items taken and put back cancel out.
+- If health is 0 when the contents disappear, record `broken`, never theft. If a container is destroyed with contents the server still knows, record those as `broken` too.
+- Stolen means: taken by someone other than the builder or the grave's owner. The viewer says "took", not "stole", because friends share chests.
+- Read items with `ItemData.Load`, never `Inventory.Load`, which would create item objects on the server.
+- Unreadable or older item data is skipped and counted. It's never treated as an empty chest.
+- An item the server doesn't know, for example from a mod, is shown by its number.
+
+**Known limits:** the obliterator destroys items on its owner's client, so that player is named even if someone else pulled the lever. A chest is only as private as the game makes it, so shared bases produce many normal events.
+
+**Keeping it quiet.** A busy server has thousands of normal chest visits, so the viewer must work with that many:
+
+- Chest activity gets its own **Chests** tab. It never appears in the main event list, which stays about builds and destruction.
+- The tab opens on **Took from others** only. Deposits and people using their own chests are off until the admin turns them on.
+- One row per player and base area (chests within 30 m), not per visit: "Bjorn took from 6 chests, 20:14 to 20:19, emptied 4". Expanding shows chests, then items.
+- Rows that emptied chests come first. A chest counts as emptied when a visit removed at least 80% of its items, and at least 10 items. All these numbers are starting values.
+- A player who has also put items into that chest within the loaded range is marked "also deposits here" and sorted lower. They're never hidden, because a member of the group can steal too.
+- The map shows one marker per chest, not per visit, and only while the tab is open. The timeline has no chest marks otherwise.
+- A search box filters by item, player or chest.
+- "Who was here" shows one chest line per player.
+- Chest records have their own limit in a query, so they can never push out destruction records. If they're cut, the tab says so.
+
+### 5.7 Incident grouping (planned)
+
+- Done in the viewer from data it already has, so no server change.
+- An incident is one player destroying at least 5 pieces built by others, with no gap over 60 seconds and no jump over 60 m. All three are starting values.
+- One row shows the player, count, start, end and the **lowest** confidence in the group, plus how many were confirmed. It never looks more certain than its parts.
+- Clicking centers the map and sets the time handles. Expanding shows every event.
+- `unclear` pieces have no culprit. They form their own incident, listing everyone nearby.
+
+### 5.8 Player history (planned)
+
+- Click a player, or search by name or platform ID, to see sessions with join and leave times, earlier names, daily totals of own and others' pieces destroyed, and items taken from others' containers.
+- Covers all kept days, not only the loaded range. The server reads the files in the background and sends totals, not raw records.
+- Uses the same per-query admin check, logging and one-query limit as section 5.5.
+- Clicking a day or session loads that range on the map.
+- Earlier names are already kept, because `players.tsv` adds a line for each change.
+
+**Protocol:** chest records and history change the messages, so the protocol goes to 2. Server and admins must update together. The existing version mismatch message covers the rest.
+
 ## 6. Configuration, permissions and integrations
 
 | Section | Key | Default | Side | Meaning |
@@ -248,6 +302,7 @@ server -> client  GriefLogServerside_Reply   protocol, request ID, status, chunk
 | `Recording` | `PositionInterval` | `4` | Server | Seconds between position checks, minimum 2 |
 | `Recording` | `RecordBuilds` | `true` | Server | Records placed pieces |
 | `Recording` | `RecordDestruction` | `true` | Server | Records destroyed pieces |
+| `Recording` | `RecordContainers` (proposed) | `true` | Server | Records items taken from and added to containers |
 | `Storage` | `RetentionDays` | `30` | Server | Days to keep. `0` keeps everything |
 | `Query` | `MaxRangeDays` | `7` | Server | Longest range in one query |
 | `Viewer` | `NearbyRadius` | `60` | Client | Radius for the right-click search, in meters |
@@ -286,6 +341,13 @@ server -> client  GriefLogServerside_Reply   protocol, request ID, status, chunk
 | 24-hour query on a busy day | Loads without disconnecting or freezing the server | |
 | Window open | Character and camera don't move, cursor is free | |
 | Window closed | Controls and cursor return to normal | |
+| Player takes items from another player's chest | One record with the right player, items and amounts | |
+| Player uses take all, stack all, or splits a stack | Correct amounts | |
+| Player opens a chest, or only moves items inside it | No record | |
+| Player breaks a full chest | `broken` with its contents, not theft | |
+| Someone empties another player's grave | Recorded, with the grave's owner | |
+| Player who destroyed 60 pieces in 8 minutes | One incident, expandable to 60 events | |
+| Player renamed and rejoined | History shows both names under one ID | |
 
 ## 9. Phased checklist
 
@@ -365,6 +427,41 @@ The riskiest part: can the server see who destroyed what?
 - [ ] Mod is installed on the live server by the owner
 - [ ] Mod is added to catosaur.xyz (see AGENTS.md)
 
+### Phase 8: Chest log (before release)
+
+- [x] **Go/no-go:** the server can see who changed which items, without a client mod (simulated clients, see evidence log)
+- [ ] `ContainerDiff` in `Logic/`: compares two item counts and merges one visit
+- [ ] `ContainerRecorder` and its hooks, inside `Recorder.Guard`
+- [ ] `C` record in `LogRecord`, with tests for round trip and damaged lines
+- [ ] Protocol 2 with container events
+- [ ] `ChestSummary` in `Logic/`: groups visits by player and area, marks emptied chests and players who also deposit
+- [ ] Separate query limit for chest records
+- [ ] Viewer: Chests tab with grouped, expandable rows, filters and search, following "Keeping it quiet" in section 5.6
+- [ ] One map marker per chest, shown only while the tab is open
+- [ ] One chest line per player in "Who was here" and Copy report
+- [ ] README: what is recorded, and that "took" isn't proof of theft
+- [ ] Tests: partial stack, quality, moved inside, taken and put back, broken, unreadable data
+- [ ] **Verify:** two real clients on test1, one without mods. All container rows in section 8 pass
+- [ ] **Verify:** a crossplay client's chest use is recorded
+- [ ] **Verify:** with 10,000 made-up normal visits and one staged theft, the theft is on the first screen of the tab, and the window stays smooth
+
+### Phase 9: Incident grouping
+
+- [ ] `IncidentBuilder` in `Logic/`, with tests for gaps, distance, mixed confidence and own pieces
+- [ ] Grouped, expandable rows in the event list, with a switch back to the plain list
+- [ ] Click sets the map and time handles
+- [ ] Copy report starts with incidents
+- [ ] **Verify:** a staged raid shows as one incident with the right times
+
+### Phase 10: Player history
+
+- [ ] `PlayerHistory` in `Logic/`: sessions, daily totals and earlier names, with tests
+- [ ] Server query with admin check, background read and limits
+- [ ] Viewer panel with search, sessions and Copy report
+- [ ] Clicking a day or session loads it
+- [ ] Measure the time to read 30 busy days, and record it here
+- [ ] **Verify:** totals match the log files for a real player, and a non-admin is refused
+
 ### Evidence log
 
 - **2026-12-28, unit tests:** 11 of 11 pass, run under a comma-decimal culture.
@@ -374,8 +471,10 @@ The riskiest part: can the server see who destroyed what?
 - **Unit tests:** 24 of 24 pass.
 - **2026-12-28, first real test on test1:** the admin's trail and builds were correct. The second player (no mods) had builds but no name or trail, because recording relied on `peer.m_playerID`, which only Server_devcommands sends. Fixed with `PeerIdentity`, which reads the character object.
 - **2026-12-28, test1 records:** real destruction is recorded, including `likely` for a wall broken by another player. The window missed it because To stayed at the opening time. To now follows the clock until the admin sets it.
+- **2026-12-28, owner's retest on test1:** a second real player without mods now shows correctly. Platform not recorded, so this isn't crossplay proof.
+- **2026-12-28, chest probe on an isolated local 1.0.32 server:** 25 of 25 checks passed. A throwaway plugin used real chest, cart, Karve and grave objects and the game's own saving, and sent the data through `RPC_ZDOData` as two players. Adding, taking part of a stack, taking everything and item quality were correct and named the right player. Handing over, opening and moving items inside gave no event. Broken containers were told apart by their health. A full black metal chest is 486 bytes and takes about 0.03 ms to read. The clients were simulated, so real clients still need Phase 8's checks.
 
 ## 10. Open tuning points
 
 - **Sampling and retention:** 4 seconds and 30 days are starting values. Adjust after the Phase 6 measurements.
-- **Later versions:** chest access, item pickup, crops and terrain edits, Discord alerts, CSV export.
+- **Later versions:** Discord alerts, item pickup, crops and terrain edits, report export.
